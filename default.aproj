@@ -8,6 +8,7 @@
 		<folder name="dict" path="dlg\dict" comment="dlg\dict" local="false" embed="true" ignored="false">
 			<file name="dict.aardio" path="dlg\dict\dict.aardio" comment="dlg\dict\dict.aardio"/>
 			<file name="lex.aardio" path="dlg\dict\lex.aardio" comment="dlg\dict\lex.aardio"/>
+			<file name="flypy.aardio" path="dlg\dict\flypy.aardio" comment="dlg\dict\flypy.aardio"/>
 			<file name="phrase.aardio" path="dlg\dict\phrase.aardio" comment="dlg\dict\phrase.aardio"/>
 			<file name="phraseHelp.aardio" path="dlg\dict\phraseHelp.aardio" comment="dlg\dict\phraseHelp.aardio"/>
 			<file name="wordWeight.aardio" path="dlg\dict\wordWeight.aardio" comment="dlg\dict\wordWeight.aardio"/>
@@ -17,6 +18,11 @@
 			<file name="help.aardio" path="dlg\help\help.aardio" comment="dlg\help\help.aardio"/>
 			<file name="sys.aardio" path="dlg\help\sys.aardio" comment="dlg\help\sys.aardio"/>
 			<file name="wubi.aardio" path="dlg\help\wubi.aardio" comment="dlg\help\wubi.aardio"/>
+		</folder>
+	</folder>
+	<folder name="库" path="lib" comment="lib" local="false" embed="true" ignored="false">
+		<folder name="wubi" path="lib\wubi" comment="lib\wubi" local="false" embed="true" ignored="false">
+			<file name="xhyxProject.aardio" path="lib\wubi\xhyxProject.aardio" comment="lib\wubi\xhyxProject.aardio"/>
 		</folder>
 	</folder>
 </project>

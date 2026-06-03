@@ -1,0 +1,162 @@
+//RUNAS//
+import fsys;
+import fsys.dlg;
+import fonts.fontAwesome;
+import wubi.xhyxProject;
+import win.ui;
+/*DSG{{*/
+var winform = win.form(text="WubiLex - 小鹤管理";right=977;bottom=602;bgcolor=16777215)
+winform.add(
+btnApplyTable={cls="plus";text="应用当前表";left=667;top=560;right=812;bottom=594;align="left";bgcolor=11580047;db=1;dr=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF00C';notify=1;textPadding={left=36};z=11};
+btnExportFlypy={cls="plus";text="导出小鹤 txt";left=329;top=57;right=474;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C3';notify=1;textPadding={left=36};z=9};
+btnGenerateLex={cls="plus";text="生成 .lex";left=482;top=57;right=608;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C0';notify=1;textPadding={left=36};z=8};
+btnImportRoot={cls="plus";text="导入目录";left=682;top=14;right=811;bottom=47;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF07C';notify=1;textPadding={left=36};z=3};
+btnInstallLex={cls="plus";text="安装到系统码表";left=616;top=57;right=801;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF17A';notify=1;textPadding={left=36};z=7};
+btnLoadProject={cls="plus";text="加载项目";left=14;top=57;right=143;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF115';notify=1;textPadding={left=36};z=5};
+btnPreviewWubi={cls="plus";text="预览 Wubi 文本";left=809;top=57;right=963;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF002';notify=1;textPadding={left=36};z=6};
+btnSaveProject={cls="plus";text="保存项目";left=151;top=57;right=320;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF0C7';notify=1;textPadding={left=36};z=10};
+editRoot={cls="edit";left=119;top=16;right=674;bottom=45;align="left";dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);text="I:\\AI\\Vibe Coding\\flypy-table-manager\\local-data\\active";z=2};
+editSearch={cls="edit";left=817;top=16;right=963;bottom=45;align="left";dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);text="ymy";z=4};
+editTable={cls="edit";left=282;top=96;right=963;bottom=554;db=1;dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);multiline=1;vscroll=1;z=1};
+lbRoot={cls="static";text="小鹤根目录";left=14;top=22;right=112;bottom=43;dl=1;dt=1;font=LOGFONT(h=-15);transparent=1;z=12};
+listbox={cls="listbox";left=14;top=96;right=274;bottom=554;db=1;dl=1;dt=1;edge=1;font=LOGFONT(h=-15);items={};vscroll=1;z=13};
+status={cls="static";text="准备就绪";left=14;top=565;right=656;bottom=592;color=3947580;db=1;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=14}
+)
+/*}}*/
+
+winform.project = ..wubi.xhyxProject.loadProject();
+
+winform.setStatus = function(text){
+	winform.status.text = text:"";
+}
+
+winform.refreshTables = function(){
+	winform.listbox.clear();
+	if(!winform.project) winform.project = ..wubi.xhyxProject.newProject();
+	for(i=1;#winform.project.tables;1){
+		var table = winform.project.tables[i];
+		winform.listbox.add(string.format("%02d  %s  (%d)",i,table.alias,#table.entries));
+	}
+	var tableCount,entryCount = ..wubi.xhyxProject.summary(winform.project);
+	winform.setStatus(string.format("表：%d，词条：%d",tableCount,entryCount));
+	if(#winform.project.tables && !winform.listbox.selIndex){
+		winform.listbox.selIndex = 1;
+		winform.showSelectedTable();
+	}
+}
+
+winform.showSelectedTable = function(){
+	var index = winform.listbox.selIndex;
+	if(!index || !winform.project.tables[index]){
+		winform.editTable.text = "";
+		return;
+	}
+	winform.editTable.text = ..wubi.xhyxProject.serializeTable(winform.project.tables[index]);
+}
+
+winform.applySelectedTable = function(){
+	var index = winform.listbox.selIndex;
+	if(!index || !winform.project.tables[index]){
+		return winform.msgboxErr("请先选择左侧码表。");
+	}
+	var old = winform.project.tables[index];
+	var table,err = ..wubi.xhyxProject.parseTableText(winform.editTable.text,old.relativePath);
+	if(!table){
+		return winform.msgboxErr(err:"当前表解析失败。");
+	}
+	table.order = old.order;
+	winform.project.tables[index] = table;
+	winform.refreshTables();
+	winform.listbox.selIndex = index;
+	winform.showSelectedTable();
+	winform.setStatus("已应用当前表：" + table.alias);
+	return true;
+}
+
+winform.listbox.onSelChange = function(){
+	winform.showSelectedTable();
+}
+
+winform.btnApplyTable.oncommand = function(id,event){
+	winform.applySelectedTable();
+}
+
+winform.btnImportRoot.oncommand = function(id,event){
+	var root = ..string.trim(winform.editRoot.text);
+	if(!#root || !..io.exist(root)){
+		return winform.msgboxErr("请在上方输入有效的小鹤码表根目录。");
+	}
+	var project,errors = ..wubi.xhyxProject.importDirectory(root);
+	winform.project = project;
+	..wubi.xhyxProject.saveProject(project);
+	winform.refreshTables();
+	winform.setStatus(string.format("已导入目录：%s，错误：%d",root,#errors));
+	if(#errors){
+		winform.editTable.text = ..string.join(errors,"\r\n");
+	}
+}
+
+winform.btnLoadProject.oncommand = function(id,event){
+	winform.project = ..wubi.xhyxProject.loadProject();
+	winform.refreshTables();
+	winform.setStatus("已加载小鹤项目。");
+}
+
+winform.btnSaveProject.oncommand = function(id,event){
+	if(!winform.applySelectedTable()) return;
+	..wubi.xhyxProject.saveProject(winform.project);
+	winform.setStatus("已保存小鹤项目。");
+}
+
+winform.btnExportFlypy.oncommand = function(id,event){
+	if(!winform.applySelectedTable()) return;
+	var outputDir = ..io.appData("/aardio/std/wubi/xhyx/export");
+	var paths = ..wubi.xhyxProject.exportFlypyTables(winform.project,outputDir);
+	winform.setStatus(string.format("已导出小鹤 txt：%d 个文件 -> %s",#paths,outputDir));
+}
+
+winform.btnGenerateLex.oncommand = function(id,event){
+	if(!winform.applySelectedTable()) return;
+	var path = ..fsys.dlg.save("*.lex|*.lex||","保存微软五笔 .lex",,winform,,"xhyx");
+	if(!path) return;
+	var ret,err = ..wubi.xhyxProject.saveLex(winform.project,path);
+	if(!ret) return winform.msgboxErr(err:"生成 .lex 失败。");
+	winform.setStatus("已生成 .lex：" + path);
+}
+
+winform.btnInstallLex.oncommand = function(id,event){
+	if(!winform.applySelectedTable()) return;
+	if(!winform.msgAsk("将替换系统微软五笔码表，继续吗？")) return;
+	var ret,err = ..win.invoke(
+		function(project,winform){
+			import wubi.xhyxProject;
+			return wubi.xhyxProject.installLex(project,winform);
+		},winform.project,winform
+	);
+	if(!ret) return winform.msgboxErr(err:"安装失败。");
+	winform.setStatus("已安装到系统微软五笔码表。");
+}
+
+winform.btnPreviewWubi.oncommand = function(id,event){
+	if(!winform.applySelectedTable()) return;
+	var text = ..wubi.xhyxProject.toWubiText(winform.project);
+	var kw = ..string.trim(winform.editSearch.text);
+	if(#kw){
+		var lines = {};
+		for line in ..string.lines(text){
+			if(..string.startWith(line,kw)){
+				..table.push(lines,line);
+			}
+		}
+		winform.editTable.text = ..string.join(lines,"\r\n");
+		winform.setStatus("已按前缀预览：" + kw);
+	}
+	else {
+		winform.editTable.text = text;
+		winform.setStatus("已预览 Wubi 文本。");
+	}
+}
+
+winform.refreshTables();
+winform.show();
+return winform;

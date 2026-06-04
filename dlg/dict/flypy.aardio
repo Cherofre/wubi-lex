@@ -3,6 +3,7 @@ import fsys;
 import fsys.dlg;
 import fonts.fontAwesome;
 import wubi.xhyxProject;
+import win.ui.menu;
 import win.ui;
 /*DSG{{*/
 var winform = win.form(text="WubiLex - 小鹤管理";right=977;bottom=602;bgcolor=16777215)
@@ -75,6 +76,26 @@ winform.applySelectedTable = function(){
 
 winform.listbox.onSelChange = function(){
 	winform.showSelectedTable();
+}
+
+winform.listbox.wndproc = function(hwnd,message,wParam,lParam){
+	select(message) {
+		case 0x205/*_WM_RBUTTONUP*/{
+			var x,y = win.getMessagePos();
+			var index = winform.listbox.hitTest(x,y,true);
+			if(!index) return;
+			winform.listbox.selIndex = index;
+			winform.showSelectedTable();
+
+			var popmenu = win.ui.popmenu(winform);
+			popmenu.add('编辑码表',function(id){
+				winform.listbox.selIndex = index;
+				winform.showSelectedTable();
+				winform.editTable.setFocus();
+			});
+			popmenu.popup(x,y,true);
+		}
+	}
 }
 
 winform.btnApplyTable.oncommand = function(id,event){

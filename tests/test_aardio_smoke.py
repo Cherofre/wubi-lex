@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import textwrap
 import unittest
+import os
 from pathlib import Path
 
 
@@ -10,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 AARDIO_EXE = Path(r"I:\AI\Vibe Coding\tools\aardio\aardio.exe")
 
 
-@unittest.skipUnless(AARDIO_EXE.exists(), "local aardio.exe is not available")
+@unittest.skipUnless(
+    AARDIO_EXE.exists() and os.environ.get("AARDIO_HEADLESS_SMOKE") == "1",
+    "aardio.exe opens the IDE here; set AARDIO_HEADLESS_SMOKE=1 only with a real headless runner",
+)
 class AardioSmokeTests(unittest.TestCase):
     def test_xhyx_project_module_imports_in_aardio(self) -> None:
         smoke_path = ROOT / ".tmp_xhyx_import_smoke.aardio"

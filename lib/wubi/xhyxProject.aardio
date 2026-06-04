@@ -177,11 +177,11 @@ safeFilename = function(name){
 
 serializeTable = function(table){
 	var strBuilder = ..string.builder();
-	strBuilder.append("---config@码表分类=",table.category,"\r\n");
-	strBuilder.append("---config@码表别名=",table.alias,"\r\n");
+	strBuilder.append("---config@码表分类=" + table.category + "\r\n");
+	strBuilder.append("---config@码表别名=" + table.alias + "\r\n");
 	for(i=1;#table.entries;1){
 		var entry = table.entries[i];
-		strBuilder.append(entry.word,"\t",entryCode(entry),"\r\n");
+		strBuilder.append(entry.word + "\t" + entryCode(entry) + "\r\n");
 	}
 	var text = tostring(strBuilder);
 	strBuilder.free();
@@ -254,7 +254,7 @@ toWubiText = function(project){
 			var prefix = ..string.left(code,3);
 			var group = prefixGroups[prefix];
 			if(group && #group > 1 && !exactCodes[prefix] && !emittedAnchor[prefix] && group[1].seq == record.seq && record.priority <= 10){
-				strBuilder.append(prefix,"\t",entry.word,"\r\n");
+				strBuilder.append(prefix + "\t" + entry.word + "\r\n");
 				emittedAnchor[prefix] = true;
 			}
 		}
@@ -276,8 +276,8 @@ toWubiText = function(project){
 				}
 			}
 		}
-		if(weight === null) strBuilder.append(code,"\t",entry.word,"\r\n");
-		else strBuilder.append(code,"\t",entry.word,"\t",weight,"\r\n");
+		if(weight === null) strBuilder.append(code + "\t" + entry.word + "\r\n");
+		else strBuilder.append(code + "\t" + entry.word + "\t" + weight + "\r\n");
 	});
 
 	var text = tostring(strBuilder);

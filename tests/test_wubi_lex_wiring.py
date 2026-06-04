@@ -19,4 +19,16 @@ class WubiLexWiringTests(unittest.TestCase):
         project = (ROOT / "default.aproj").read_text(encoding="utf-8")
 
         self.assertIn('path="dlg\\dict\\flypy.aardio"', project)
-        self.assertIn('path="lib\\wubi\\xhyxProject.aardio"', project)
+
+    def test_xhyx_project_does_not_use_multi_argument_builder_append(self) -> None:
+        source = (ROOT / "lib" / "wubi" / "xhyxProject.aardio").read_text(encoding="utf-8")
+
+        self.assertNotRegex(source, r"\.append\([^\r\n]*,[^\r\n]*,")
+
+    def test_flypy_table_list_has_right_click_edit_command(self) -> None:
+        source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")
+
+        self.assertIn("winform.listbox.wndproc", source)
+        self.assertIn("0x205/*_WM_RBUTTONUP*/", source)
+        self.assertIn("'编辑码表'", source)
+        self.assertIn("winform.editTable.setFocus()", source)

@@ -20,9 +20,4 @@
 			<file name="wubi.aardio" path="dlg\help\wubi.aardio" comment="dlg\help\wubi.aardio"/>
 		</folder>
 	</folder>
-	<folder name="库" path="lib" comment="lib" local="false" embed="true" ignored="false">
-		<folder name="wubi" path="lib\wubi" comment="lib\wubi" local="false" embed="true" ignored="false">
-			<file name="xhyxProject.aardio" path="lib\wubi\xhyxProject.aardio" comment="lib\wubi\xhyxProject.aardio"/>
-		</folder>
-	</folder>
 </project>

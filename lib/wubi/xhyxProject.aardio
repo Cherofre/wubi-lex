@@ -145,6 +145,47 @@ importDirectory = function(root){
 	return project,errors;
 }
 
+fromWubiText = function(lexName,lexPath,text){
+	var project = newProject();
+	var table = {
+		alias = lexName : "导入码表";
+		category = "微软五笔导入";
+		relativePath = lexPath : "";
+		order = 1;
+		entries = {};
+	};
+
+	var lines = ..string.splitEx(text:"","\r?\n");
+	var push = ..table.push;
+	for(i=1;#lines;1){
+		var line = lines[i];
+		if(!#..string.trim(line)) continue;
+		if(..string.startWith(line,"#")) continue;
+		var parts = ..string.splitEx(line,"\t");
+		if(#parts < 2) continue;
+		var code = ..string.trim(parts[1]);
+		var word = parts[2];
+		if(!#code || !#word) continue;
+		push(table.entries,{
+			word = word;
+			code = code;
+			fixed = false;
+			deleted = false;
+			sourceLine = i;
+			order = #table.entries + 1;
+		});
+	}
+	push(project.tables,table);
+	return project;
+}
+
+fromWubiLex = function(lexName,lexPath){
+	if(!lexPath) return null,"码表路径为空。";
+	if(!..io.exist(lexPath)) return null,"码表文件不存在：" + lexPath;
+	var lex = ..wubi.lexFile(lexPath);
+	return fromWubiText(lexName,lexPath,lex.tostring(false,false,true));
+}
+
 saveProject = function(project,path){
 	path = path : PROJECT_PATH;
 	..io.createDir(..io.splitpath(path).dir);
@@ -177,11 +218,11 @@ safeFilename = function(name){
 
 serializeTable = function(table){
 	var strBuilder = ..string.builder();
-	strBuilder.append("---config@码表分类=" + table.category + "\r\n");
-	strBuilder.append("---config@码表别名=" + table.alias + "\r\n");
+	strBuilder.append("---config@码表分类=" + table.category + '\r\n');
+	strBuilder.append("---config@码表别名=" + table.alias + '\r\n');
 	for(i=1;#table.entries;1){
 		var entry = table.entries[i];
-		strBuilder.append(entry.word + "\t" + entryCode(entry) + "\r\n");
+		strBuilder.append(entry.word + '\t' + entryCode(entry) + '\r\n');
 	}
 	var text = tostring(strBuilder);
 	strBuilder.free();
@@ -201,8 +242,184 @@ exportFlypyTables = function(project,outputDir){
 	return paths;
 }
 
+candidateKey = function(code){
+	code = ..string.lower(..string.trim(code:""));
+	if(#code >= 4) return ..string.left(code,3);
+	return code;
+}
+
+renumberEntries = function(tableInfo){
+	for(i=1;#tableInfo.entries;1){
+		tableInfo.entries[i].order = i;
+	}
+}
+
+moveEntry = function(tableInfo,fromIndex,toIndex){
+	var count = #tableInfo.entries;
+	if(!count) return 0;
+	if(fromIndex < 1) fromIndex = 1;
+	if(fromIndex > count) fromIndex = count;
+	if(toIndex < 1) toIndex = 1;
+	if(toIndex > count) toIndex = count;
+	if(fromIndex == toIndex){
+		renumberEntries(tableInfo);
+		return fromIndex;
+	}
+
+	var entry = tableInfo.entries[fromIndex];
+	if(fromIndex < toIndex){
+		for(i=fromIndex;toIndex-1;1){
+			tableInfo.entries[i] = tableInfo.entries[i+1];
+		}
+	}
+	else {
+		for(i=fromIndex;toIndex+1;-1){
+			tableInfo.entries[i] = tableInfo.entries[i-1];
+		}
+	}
+	tableInfo.entries[toIndex] = entry;
+	renumberEntries(tableInfo);
+	return toIndex;
+}
+
+moveEntryToCandidateFront = function(tableInfo,entryIndex,fallbackToTop=false){
+	if(entryIndex < 1 || entryIndex > #tableInfo.entries) return 0;
+	var entry = tableInfo.entries[entryIndex];
+	var key = candidateKey(entry.code);
+	var targetIndex = fallbackToTop ? 1 : entryIndex;
+	for(i=1;#tableInfo.entries;1){
+		if(i == entryIndex) continue;
+		if(candidateKey(tableInfo.entries[i].code) == key){
+			targetIndex = i;
+			break;
+		}
+	}
+	if(targetIndex > entryIndex) return entryIndex;
+	return moveEntry(tableInfo,entryIndex,targetIndex);
+}
+
+makeEntryPreferred = function(project,tableIndex,entryIndex){
+	var tableInfo = project.tables[tableIndex];
+	if(!tableInfo) return 0;
+	return moveEntryToCandidateFront(tableInfo,entryIndex,true);
+}
+
+isUserTable = function(tableInfo){
+	var alias = tableInfo.alias:"";
+	return alias == "用户" || (..string.indexOf(alias,"用户") ? true : false);
+}
+
+ensureUserTable = function(project,userTable){
+	for(i=1;#project.tables;1){
+		if(isUserTable(project.tables[i])) return project.tables[i],i;
+	}
+	var tableInfo = {
+		alias = userTable.alias : "用户";
+		category = userTable.category : "主码-用户码表";
+		relativePath = userTable.relativePath : "用户.txt";
+		order = #project.tables + 1;
+		entries = {};
+	};
+	..table.push(project.tables,tableInfo);
+	return tableInfo,#project.tables;
+}
+
+findEntryIndex = function(tableInfo,word,code){
+	for(i=1;#tableInfo.entries;1){
+		var entry = tableInfo.entries[i];
+		if(entry.word == word && entry.code == code) return i;
+	}
+	return 0;
+}
+
+markDeleted = function(project,word,code){
+	var count = 0;
+	for(ti=1;#project.tables;1){
+		var tableInfo = project.tables[ti];
+		for(ei=1;#tableInfo.entries;1){
+			var entry = tableInfo.entries[ei];
+			if(entry.word == word && entry.code == code && !entry.deleted){
+				entry.deleted = true;
+				count++;
+			}
+		}
+	}
+	return count;
+}
+
+mergeUserTable = function(project,userTable){
+	var stats = {
+		added = 0;
+		updated = 0;
+		deleted = 0;
+		fixed = 0;
+	};
+	var target = null;
+
+	for(i=1;#userTable.entries;1){
+		var incoming = userTable.entries[i];
+		if(incoming.deleted){
+			var deleted = markDeleted(project,incoming.word,incoming.code);
+			stats.deleted += deleted;
+			if(!deleted){
+				if(!target) target = ensureUserTable(project,userTable);
+				var index = findEntryIndex(target,incoming.word,incoming.code);
+				if(index){
+					var entry = target.entries[index];
+					entry.deleted = true;
+					entry.fixed = entry.fixed || incoming.fixed;
+					stats.updated++;
+				}
+				else {
+					..table.push(target.entries,{
+						word = incoming.word;
+						code = incoming.code;
+						fixed = incoming.fixed;
+						deleted = true;
+						sourceLine = incoming.sourceLine;
+						order = #target.entries + 1;
+					});
+				}
+			}
+			continue;
+		}
+
+		if(!target) target = ensureUserTable(project,userTable);
+		var index = findEntryIndex(target,incoming.word,incoming.code);
+		if(index){
+			var entry = target.entries[index];
+			entry.fixed = entry.fixed || incoming.fixed;
+			entry.deleted = false;
+			entry.sourceLine = incoming.sourceLine : entry.sourceLine;
+			stats.updated++;
+		}
+		else {
+			..table.push(target.entries,{
+				word = incoming.word;
+				code = incoming.code;
+				fixed = incoming.fixed;
+				deleted = false;
+				sourceLine = incoming.sourceLine;
+				order = #target.entries + 1;
+			});
+			index = #target.entries;
+			stats.added++;
+		}
+		if(incoming.fixed){
+			moveEntryToCandidateFront(target,index);
+			stats.fixed++;
+		}
+	}
+
+	for(i=1;#project.tables;1){
+		renumberEntries(project.tables[i]);
+	}
+	return stats;
+}
+
 tablePriority = function(table){
 	var alias = table.alias:"";
+	if(table.category == "微软五笔导入") return 10;
 	if(alias=="用户" || ..string.indexOf(alias,"用户")) return 0;
 	if(..string.indexOf(alias,"首选字词")) return 10;
 	if(..string.indexOf(alias,"次选字词")) return 30;
@@ -254,12 +471,12 @@ toWubiText = function(project){
 			var prefix = ..string.left(code,3);
 			var group = prefixGroups[prefix];
 			if(group && #group > 1 && !exactCodes[prefix] && !emittedAnchor[prefix] && group[1].seq == record.seq && record.priority <= 10){
-				strBuilder.append(prefix + "\t" + entry.word + "\r\n");
+				strBuilder.append(prefix + '\t' + entry.word + '\r\n');
 				emittedAnchor[prefix] = true;
 			}
 		}
 
-		var key = code + "\t" + entry.word;
+		var key = code + '\t' + entry.word;
 		if(seen[key]) return;
 		seen[key] = true;
 
@@ -276,8 +493,8 @@ toWubiText = function(project){
 				}
 			}
 		}
-		if(weight === null) strBuilder.append(code + "\t" + entry.word + "\r\n");
-		else strBuilder.append(code + "\t" + entry.word + "\t" + weight + "\r\n");
+		if(weight === null) strBuilder.append(code + '\t' + entry.word + '\r\n');
+		else strBuilder.append(code + '\t' + entry.word + '\t' + weight + '\r\n');
 	});
 
 	var text = tostring(strBuilder);

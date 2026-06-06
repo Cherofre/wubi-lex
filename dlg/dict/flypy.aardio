@@ -5,73 +5,469 @@ import fonts.fontAwesome;
 import wubi.xhyxProject;
 import win.ui.menu;
 import win.ui;
+import style;
 /*DSG{{*/
 var winform = win.form(text="WubiLex - 小鹤管理";right=977;bottom=602;bgcolor=16777215)
 winform.add(
-btnApplyTable={cls="plus";text="应用当前表";left=667;top=560;right=812;bottom=594;align="left";bgcolor=11580047;db=1;dr=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF00C';notify=1;textPadding={left=36};z=11};
+btnAddEntry={cls="plus";text="新增词条";left=746;top=445;right=852;bottom=476;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-15;name='FontAwesome');padding={left=10}};iconText='\uF067';notify=1;textPadding={left=30};z=27};
+btnApplyTable={cls="plus";text="应用修改";left=746;top=407;right=963;bottom=438;align="left";bgcolor=11580047;dl=1;dr=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF00C';notify=1;textPadding={left=36};z=11};
+btnDeleteEntry={cls="plus";text="删除";left=859;top=445;right=963;bottom=476;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-15;name='FontAwesome');padding={left=10}};iconText='\uF1F8';notify=1;textPadding={left=30};z=28};
 btnExportFlypy={cls="plus";text="导出小鹤 txt";left=329;top=57;right=474;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C3';notify=1;textPadding={left=36};z=9};
 btnGenerateLex={cls="plus";text="生成 .lex";left=482;top=57;right=608;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C0';notify=1;textPadding={left=36};z=8};
 btnImportRoot={cls="plus";text="导入目录";left=682;top=14;right=811;bottom=47;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF07C';notify=1;textPadding={left=36};z=3};
+btnImportUser={cls="plus";text="导入用户词库";left=819;top=14;right=963;bottom=47;align="left";bgcolor=11580047;dl=1;dr=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF093';notify=1;textPadding={left=36};z=40};
 btnInstallLex={cls="plus";text="安装到系统码表";left=616;top=57;right=801;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF17A';notify=1;textPadding={left=36};z=7};
 btnLoadProject={cls="plus";text="加载项目";left=14;top=57;right=143;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF115';notify=1;textPadding={left=36};z=5};
 btnPreviewWubi={cls="plus";text="预览 Wubi 文本";left=809;top=57;right=963;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF002';notify=1;textPadding={left=36};z=6};
+btnResetQuery={cls="plus";text="重置";left=926;top=98;right=963;bottom=126;align="center";bgcolor=14935259;dl=1;dr=1;dt=1;font=LOGFONT(h=-14);notify=1;z=39};
 btnSaveProject={cls="plus";text="保存项目";left=151;top=57;right=320;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF0C7';notify=1;textPadding={left=36};z=10};
+btnMakePreferred={cls="plus";text="设为首选";left=746;top=338;right=852;bottom=366;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF005';notify=1;textPadding={left=30};z=41};
+btnMoveEntryDown={cls="plus";text="下移";left=859;top=371;right=963;bottom=399;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF063';notify=1;textPadding={left=30};z=44};
+btnMoveEntryTop={cls="plus";text="移到顶部";left=859;top=338;right=963;bottom=366;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF102';notify=1;textPadding={left=30};z=42};
+btnMoveEntryUp={cls="plus";text="上移";left=746;top=371;right=852;bottom=399;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF062';notify=1;textPadding={left=30};z=43};
+chkDeleted={cls="plus";text="删除/屏蔽主码";left=858;top=304;right=963;bottom=331;align="left";dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=24};z=26};
+chkDeletedOnly={cls="plus";text="仅删除";left=780;top=98;right=844;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=37};
+chkFixed={cls="plus";text="固顶";left=746;top=304;right=850;bottom=331;align="left";dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=24};z=25};
+chkFixedOnly={cls="plus";text="仅固顶";left=714;top=98;right=774;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=36};
+chkFuzzy={cls="plus";text="前端模糊";left=626;top=98;right=708;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=35};
+chkShowAllResults={cls="plus";text="显示全部";left=850;top=98;right=920;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=38};
+cmbCategoryFilter={cls="combobox";left=426;top=98;right=520;bottom=126;dl=1;dt=1;edge=1;font=LOGFONT(h=-14);items={};mode="dropdownlist";z=33};
+cmbDuplicateFilter={cls="combobox";left=526;top=98;right=620;bottom=126;dl=1;dt=1;edge=1;font=LOGFONT(h=-14);items={};mode="dropdownlist";z=34};
+editCode={cls="edit";left=746;top=265;right=963;bottom=294;align="left";dl=1;dr=1;edge=1;font=LOGFONT(h=-15);z=22};
+editCodeFilter={cls="edit";left=282;top=98;right=340;bottom=126;align="left";dl=1;dt=1;edge=1;font=LOGFONT(h=-14);z=31};
 editRoot={cls="edit";left=119;top=16;right=674;bottom=45;align="left";dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);text="I:\\AI\\Vibe Coding\\flypy-table-manager\\local-data\\active";z=2};
-editSearch={cls="edit";left=817;top=16;right=963;bottom=45;align="left";dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);text="ymy";z=4};
-editTable={cls="edit";left=282;top=96;right=963;bottom=554;db=1;dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);multiline=1;vscroll=1;z=1};
+editSource={cls="edit";left=746;top=522;right=963;bottom=552;align="left";db=1;dl=1;dr=1;edge=1;font=LOGFONT(h=-14);readonly=1;z=23};
+editTable={cls="edit";left=282;top=132;right=963;bottom=554;db=1;dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);hide=1;multiline=1;vscroll=1;z=1};
+editWordFilter={cls="edit";left=346;top=98;right=420;bottom=126;align="left";dl=1;dt=1;edge=1;font=LOGFONT(h=-14);z=32};
+editWord={cls="edit";left=746;top=193;right=963;bottom=222;align="left";dl=1;dr=1;edge=1;font=LOGFONT(h=-15);z=21};
+lbCode={cls="static";text="编码";left=746;top=242;right=963;bottom=261;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=19};
+lbEditor={cls="static";text="词条编辑";left=746;top=132;right=963;bottom=157;dl=1;dr=1;font=LOGFONT(h=-16);transparent=1;z=17};
 lbRoot={cls="static";text="小鹤根目录";left=14;top=22;right=112;bottom=43;dl=1;dt=1;font=LOGFONT(h=-15);transparent=1;z=12};
-listbox={cls="listbox";left=14;top=96;right=274;bottom=554;db=1;dl=1;dt=1;edge=1;font=LOGFONT(h=-15);items={};vscroll=1;z=13};
-status={cls="static";text="准备就绪";left=14;top=565;right=656;bottom=592;color=3947580;db=1;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=14}
+lbSource={cls="static";text="来源";left=746;top=487;right=963;bottom=506;db=1;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=20};
+lbWord={cls="static";text="词条";left=746;top=170;right=963;bottom=189;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=18};
+listEntries={cls="listview";left=282;top=132;right=736;bottom=554;db=1;dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);z=15};
+listbox={cls="listbox";left=14;top=132;right=274;bottom=554;db=1;dl=1;dt=1;edge=1;font=LOGFONT(h=-15);items={};vscroll=1;z=13};
+status={cls="static";text="准备就绪";left=14;top=565;right=963;bottom=592;color=3947580;db=1;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=14}
 )
 /*}}*/
 
 winform.project = ..wubi.xhyxProject.loadProject();
+winform.visibleRecords = {};
+winform.selectedRecord = null;
+winform.previewMode = false;
+winform.duplicateIndexDirty = true;
+DISPLAY_LIMIT = 2000;
+QUERY_DEBOUNCE_MS = 450;
+DUPLICATE_MODE_BY_LABEL = {
+	["重码不限"] = "";
+	["所有重码"] = "all";
+	["完整重码"] = "exact";
+	["3-4位重码"] = "prefix_3_4";
+};
+
+winform.listEntries.setColumns({"序号";"编码";"词条";"分类";"原行";"固顶";"删除";"来源文件"},{52;86;132;92;54;50;50;-1});
+winform.listEntries.fullRow = true;
+winform.listEntries.gridLines = true;
+winform.listEntries.enableDoubleBuffering();
+
+winform.btnLoadProject.skin(style.primaryButton);
+winform.btnSaveProject.skin(style.primaryButton);
+winform.btnExportFlypy.skin(style.primaryButton);
+winform.btnGenerateLex.skin(style.primaryButton);
+winform.btnInstallLex.skin(style.primaryButton);
+winform.btnPreviewWubi.skin(style.primaryButton);
+winform.btnImportRoot.skin(style.primaryButton);
+winform.btnImportUser.skin(style.primaryButton);
+winform.btnApplyTable.skin(style.primaryButton);
+winform.btnAddEntry.skin(style.button);
+winform.btnDeleteEntry.skin(style.button);
+winform.btnMakePreferred.skin(style.button);
+winform.btnMoveEntryTop.skin(style.button);
+winform.btnMoveEntryUp.skin(style.button);
+winform.btnMoveEntryDown.skin(style.button);
+winform.btnResetQuery.skin(style.button);
+winform.chkFixed.skin(style.checkBox);
+winform.chkDeleted.skin(style.checkBox);
+winform.chkFuzzy.skin(style.checkBox);
+winform.chkFixedOnly.skin(style.checkBox);
+winform.chkDeletedOnly.skin(style.checkBox);
+winform.chkShowAllResults.skin(style.checkBox);
+winform.editCodeFilter.setCueBannerText("编码");
+winform.editWordFilter.setCueBannerText("候选");
+winform.cmbDuplicateFilter.items = {"重码不限";"所有重码";"完整重码";"3-4位重码"};
+winform.cmbDuplicateFilter.selIndex = 1;
 
 winform.setStatus = function(text){
 	winform.status.text = text:"";
 }
 
+import win.debounce;
+var refreshEntryList = win.debounce(function(){
+	if(!winform.previewMode){
+		winform.refreshEntries();
+	}
+},QUERY_DEBOUNCE_MS);
+
+winform.scheduleQueryRefresh = function(){
+	refreshEntryList();
+}
+
+winform.editCodeFilter.onChange = function(){
+	winform.scheduleQueryRefresh();
+}
+
+winform.editWordFilter.onChange = function(){
+	winform.scheduleQueryRefresh();
+}
+
+winform.editCodeFilter.onOk = function(){
+	winform.refreshEntries();
+	return true;
+}
+
+winform.editWordFilter.onOk = function(){
+	winform.refreshEntries();
+	return true;
+}
+
+winform.cmbCategoryFilter.onSelChange = function(){
+	winform.scheduleQueryRefresh();
+}
+
+winform.cmbDuplicateFilter.onSelChange = function(){
+	winform.scheduleQueryRefresh();
+}
+
+winform.chkFuzzy.oncommand = function(id,event){
+	winform.refreshEntries();
+}
+
+winform.chkFixedOnly.oncommand = function(id,event){
+	winform.refreshEntries();
+}
+
+winform.chkDeletedOnly.oncommand = function(id,event){
+	winform.refreshEntries();
+}
+
+winform.chkShowAllResults.oncommand = function(id,event){
+	winform.refreshEntries();
+}
+
+winform.btnResetQuery.oncommand = function(id,event){
+	winform.editCodeFilter.text = "";
+	winform.editWordFilter.text = "";
+	winform.cmbCategoryFilter.selText = "全部";
+	winform.cmbDuplicateFilter.selText = "重码不限";
+	winform.chkFuzzy.checked = false;
+	winform.chkFixedOnly.checked = false;
+	winform.chkDeletedOnly.checked = false;
+	winform.chkShowAllResults.checked = false;
+	winform.refreshEntries();
+}
+
+winform.selectedScopeTableIndex = function(){
+	var index = winform.listbox.selIndex;
+	if(index == 1) return 0;
+	if(index && winform.project && winform.project.tables[index-1]) return index-1;
+}
+
+winform.currentTableIndex = function(){
+	var scopeTableIndex = winform.selectedScopeTableIndex();
+	if(scopeTableIndex && scopeTableIndex > 0) return scopeTableIndex;
+	if(winform.selectedRecord) return winform.selectedRecord.tableIndex;
+}
+
+winform.currentTable = function(){
+	var index = winform.currentTableIndex();
+	if(index && index > 0) return winform.project.tables[index],index;
+}
+
+winform.clearEditor = function(){
+	winform.selectedRecord = null;
+	winform.editWord.text = "";
+	winform.editCode.text = "";
+	winform.chkFixed.checked = false;
+	winform.chkDeleted.checked = false;
+	winform.editSource.text = "";
+}
+
+winform.loadRecordIntoEditor = function(record){
+	if(!record){
+		winform.clearEditor();
+		return;
+	}
+	var table = winform.project.tables[record.tableIndex];
+	var entry = table.entries[record.entryIndex];
+	winform.selectedRecord = record;
+	winform.editWord.text = entry.word:"";
+	winform.editCode.text = entry.code:"";
+	winform.chkFixed.checked = entry.fixed ? true : false;
+	winform.chkDeleted.checked = entry.deleted ? true : false;
+	winform.editSource.text = table.alias + " / " + (table.relativePath:"");
+}
+
+winform.refreshFilterOptions = function(){
+	var current = winform.cmbCategoryFilter.selText : "全部";
+	var values = {"全部"};
+	var seen = {["全部"] = true};
+	for(i=1;#winform.project.tables;1){
+		var tableInfo = winform.project.tables[i];
+		if(#(tableInfo.alias:"") && !seen[tableInfo.alias]){
+			..table.push(values,tableInfo.alias);
+			seen[tableInfo.alias] = true;
+		}
+		if(#(tableInfo.category:"") && !seen[tableInfo.category]){
+			..table.push(values,tableInfo.category);
+			seen[tableInfo.category] = true;
+		}
+	}
+	winform.cmbCategoryFilter.items = values;
+	winform.cmbCategoryFilter.selText = current;
+	if(!winform.cmbCategoryFilter.findEx(current)){
+		winform.cmbCategoryFilter.selIndex = 1;
+	}
+}
+
 winform.refreshTables = function(){
+	var keepIndex = winform.listbox.selIndex;
 	winform.listbox.clear();
 	if(!winform.project) winform.project = ..wubi.xhyxProject.newProject();
+	var tableCount,entryCount = ..wubi.xhyxProject.summary(winform.project);
+	winform.listbox.add(string.format("全部码表  (%d)",entryCount));
 	for(i=1;#winform.project.tables;1){
 		var table = winform.project.tables[i];
 		winform.listbox.add(string.format("%02d  %s  (%d)",i,table.alias,#table.entries));
 	}
-	var tableCount,entryCount = ..wubi.xhyxProject.summary(winform.project);
-	winform.setStatus(string.format("表：%d，词条：%d",tableCount,entryCount));
-	if(#winform.project.tables && !winform.listbox.selIndex){
-		winform.listbox.selIndex = 1;
-		winform.showSelectedTable();
+	winform.refreshFilterOptions();
+	if(#winform.project.tables){
+		winform.listbox.selIndex = (keepIndex && keepIndex <= #winform.project.tables + 1) ? keepIndex : 1;
+		winform.refreshEntries();
+	}
+	else {
+		winform.listEntries.clear();
+		winform.clearEditor();
+		winform.setStatus("表：0，词条：0");
 	}
 }
 
 winform.showSelectedTable = function(){
-	var index = winform.listbox.selIndex;
-	if(!index || !winform.project.tables[index]){
-		winform.editTable.text = "";
-		return;
-	}
-	winform.editTable.text = ..wubi.xhyxProject.serializeTable(winform.project.tables[index]);
+	winform.refreshEntries();
 }
 
-winform.applySelectedTable = function(){
-	var index = winform.listbox.selIndex;
-	if(!index || !winform.project.tables[index]){
-		return winform.msgboxErr("请先选择左侧码表。");
+winform.queryOptions = function(){
+	var duplicateLabel = winform.cmbDuplicateFilter.selText;
+	return {
+		code = ..string.lower(..string.trim(winform.editCodeFilter.text));
+		word = ..string.lower(..string.trim(winform.editWordFilter.text));
+		category = winform.cmbCategoryFilter.selText : "全部";
+		fuzzy = winform.chkFuzzy.checked ? true : false;
+		fixedOnly = winform.chkFixedOnly.checked ? true : false;
+		deletedOnly = winform.chkDeletedOnly.checked ? true : false;
+		duplicateMode = DUPLICATE_MODE_BY_LABEL[duplicateLabel] : "";
+		limit = winform.chkShowAllResults.checked ? 0x7FFFFFFF : DISPLAY_LIMIT;
+	};
+}
+
+winform.textMatches = function(value,needle,fuzzy){
+	value = ..string.lower(value:"");
+	needle = ..string.lower(..string.trim(needle:""));
+	if(!#needle) return true;
+	return fuzzy ? (..string.indexOf(value,needle) ? true : false) : ..string.startWith(value,needle);
+}
+
+winform.rebuildDuplicateIndex = function(){
+	winform.exactDuplicateCodes = {};
+	winform.prefixDuplicateCodes = {};
+	var codeCounts = {};
+	var threeCodes = {};
+	var fourPrefixes = {};
+	for(ti=1;#winform.project.tables;1){
+		var tableInfo = winform.project.tables[ti];
+		for(ei=1;#tableInfo.entries;1){
+			var entry = tableInfo.entries[ei];
+			if(entry.deleted) continue;
+			var code = ..string.lower(entry.code:"");
+			if(!#code) continue;
+			codeCounts[code] = (codeCounts[code] : 0) + 1;
+		}
 	}
-	var old = winform.project.tables[index];
-	var table,err = ..wubi.xhyxProject.parseTableText(winform.editTable.text,old.relativePath);
-	if(!table){
-		return winform.msgboxErr(err:"当前表解析失败。");
+	for(code,count in codeCounts){
+		if(count > 1) winform.exactDuplicateCodes[code] = true;
+		if(#code == 3) threeCodes[code] = true;
+		elseif(#code == 4) fourPrefixes[..string.left(code,3)] = true;
 	}
-	table.order = old.order;
-	winform.project.tables[index] = table;
-	winform.refreshTables();
-	winform.listbox.selIndex = index;
-	winform.showSelectedTable();
-	winform.setStatus("已应用当前表：" + table.alias);
+	for(code,count in codeCounts){
+		if(#code == 3 && fourPrefixes[code]){
+			winform.prefixDuplicateCodes[code] = true;
+		}
+		elseif(#code == 4 && threeCodes[..string.left(code,3)]){
+			winform.prefixDuplicateCodes[code] = true;
+		}
+	}
+	winform.duplicateIndexDirty = false;
+}
+
+winform.ensureDuplicateIndex = function(){
+	if(winform.duplicateIndexDirty || !winform.exactDuplicateCodes || !winform.prefixDuplicateCodes){
+		winform.rebuildDuplicateIndex();
+	}
+}
+
+winform.recordMatchesDuplicateMode = function(entry,duplicateMode){
+	duplicateMode = duplicateMode:"";
+	if(!#duplicateMode) return true;
+	if(entry.deleted) return false;
+	var code = ..string.lower(entry.code:"");
+	select(duplicateMode) {
+		case "exact" return winform.exactDuplicateCodes[code] ? true : false;
+		case "prefix_3_4" return winform.prefixDuplicateCodes[code] ? true : false;
+		case "all" return (winform.exactDuplicateCodes[code] || winform.prefixDuplicateCodes[code]) ? true : false;
+	}
 	return true;
+}
+
+winform.entryMatchesFilters = function(entry,tableInfo,options){
+	if(options.fixedOnly && !entry.fixed) return false;
+	if(options.deletedOnly && !entry.deleted) return false;
+	if(options.category && options.category != "全部" && options.category != tableInfo.alias && options.category != tableInfo.category) return false;
+	if(!winform.textMatches(entry.code,options.code,options.fuzzy)) return false;
+	if(!winform.textMatches(entry.word,options.word,options.fuzzy)) return false;
+	if(!winform.recordMatchesDuplicateMode(entry,options.duplicateMode)) return false;
+	return true;
+}
+
+winform.addEntryRow = function(tableInfo,tableIndex,entry,entryIndex,shown){
+	var row = winform.listEntries.addItem({
+		tostring(shown);
+		..wubi.xhyxProject.entryCode(entry);
+		entry.word:"";
+		tableInfo.alias:"";
+		tostring(entry.sourceLine : entryIndex + 2);
+		entry.fixed ? "固顶" : "";
+		entry.deleted ? "删除" : "";
+		tableInfo.relativePath:"";
+	});
+	winform.visibleRecords[row] = {tableIndex=tableIndex;entryIndex=entryIndex};
+	return row;
+}
+
+winform.refreshEntries = function(preferredTableIndex,preferredEntryIndex){
+	winform.previewMode = false;
+	winform.visibleRecords = {};
+	winform.listEntries.clear();
+	var scopeTableIndex = winform.selectedScopeTableIndex();
+	if(scopeTableIndex === null){
+		winform.clearEditor();
+		return;
+	}
+	var options = winform.queryOptions();
+	if(options.duplicateMode) winform.ensureDuplicateIndex();
+	var shown = 0;
+	var total = 0;
+	var selectedRow = 1;
+	var scopeName = (scopeTableIndex && scopeTableIndex > 0) ? (winform.project.tables[scopeTableIndex].alias:"") : "全部码表";
+	for(ti=1;#winform.project.tables;1){
+		if(scopeTableIndex && scopeTableIndex > 0 && ti != scopeTableIndex) continue;
+		var tableInfo = winform.project.tables[ti];
+		for(ei=1;#tableInfo.entries;1){
+			var entry = tableInfo.entries[ei];
+			if(!winform.entryMatchesFilters(entry,tableInfo,options)){
+				continue;
+			}
+			total++;
+			if(shown >= options.limit) continue;
+			shown++;
+			var row = winform.addEntryRow(tableInfo,ti,entry,ei,shown);
+			if(preferredTableIndex && preferredEntryIndex && preferredTableIndex == ti && preferredEntryIndex == ei) selectedRow = row;
+		}
+	}
+	if(shown){
+		winform.listEntries.selIndex = selectedRow;
+		winform.loadRecordIntoEditor(winform.visibleRecords[selectedRow]);
+	}
+	else {
+		winform.clearEditor();
+	}
+	var limited = total > shown ? string.format("，显示前 %d 条",shown) : "";
+	winform.setStatus(string.format("%s：命中 %d 条%s",scopeName,total,limited));
+}
+
+winform.applySelectedEntry = function(refresh=true){
+	var record = winform.selectedRecord;
+	if(!record){
+		return winform.msgboxErr("请先选择一个词条。");
+	}
+	var word = ..string.trim(winform.editWord.text);
+	var rawCode = ..string.trim(winform.editCode.text);
+	if(!#word || !#rawCode){
+		return winform.msgboxErr("词条和编码不能为空。");
+	}
+	var code,fixed,deleted = ..wubi.xhyxProject.splitCode(rawCode);
+	var table = winform.project.tables[record.tableIndex];
+	var entry = table.entries[record.entryIndex];
+	entry.word = word;
+	entry.code = code;
+	entry.fixed = winform.chkFixed.checked || fixed;
+	entry.deleted = winform.chkDeleted.checked || deleted;
+	entry.order = entry.order : record.entryIndex;
+	winform.duplicateIndexDirty = true;
+	if(refresh){
+		winform.refreshEntries(record.tableIndex,record.entryIndex);
+	}
+	winform.setStatus("已应用修改：" + word);
+	return true;
+}
+
+winform.flushEditor = function(){
+	if(winform.selectedRecord){
+		return winform.applySelectedEntry(false);
+	}
+	return true;
+}
+
+winform.refreshMovedEntry = function(record,newIndex,message){
+	winform.selectedRecord = {tableIndex=record.tableIndex;entryIndex=newIndex};
+	winform.refreshEntries(record.tableIndex,newIndex);
+	winform.setStatus(message);
+}
+
+winform.moveSelectedEntry = function(delta){
+	if(!winform.flushEditor()) return;
+	var record = winform.selectedRecord;
+	if(!record){
+		return winform.msgboxErr("请先选择一个词条。");
+	}
+	var tableInfo = winform.project.tables[record.tableIndex];
+	var newIndex = ..wubi.xhyxProject.moveEntry(tableInfo,record.entryIndex,record.entryIndex + delta);
+	if(!newIndex || newIndex == record.entryIndex){
+		return winform.setStatus("词条顺序未变化。");
+	}
+	winform.refreshMovedEntry(record,newIndex,delta < 0 ? "已上移词条。" : "已下移词条。");
+}
+
+winform.moveSelectedEntryToTop = function(){
+	if(!winform.flushEditor()) return;
+	var record = winform.selectedRecord;
+	if(!record){
+		return winform.msgboxErr("请先选择一个词条。");
+	}
+	var tableInfo = winform.project.tables[record.tableIndex];
+	var newIndex = ..wubi.xhyxProject.moveEntry(tableInfo,record.entryIndex,1);
+	winform.refreshMovedEntry(record,newIndex,"已移到顶部。");
+}
+
+winform.makeSelectedEntryPreferred = function(){
+	if(!winform.flushEditor()) return;
+	var record = winform.selectedRecord;
+	if(!record){
+		return winform.msgboxErr("请先选择一个词条。");
+	}
+	var newIndex = ..wubi.xhyxProject.makeEntryPreferred(winform.project,record.tableIndex,record.entryIndex);
+	if(!newIndex || newIndex == record.entryIndex){
+		return winform.setStatus("该词已在候选前面。");
+	}
+	winform.refreshMovedEntry(record,newIndex,"已设为同码首选。");
 }
 
 winform.listbox.onSelChange = function(){
@@ -91,15 +487,149 @@ winform.listbox.wndproc = function(hwnd,message,wParam,lParam){
 			popmenu.add('编辑码表',function(id){
 				winform.listbox.selIndex = index;
 				winform.showSelectedTable();
-				winform.editTable.setFocus();
+				winform.listEntries.setFocus();
 			});
 			popmenu.popup(x,y,true);
 		}
 	}
 }
 
+winform.listEntries.onSelChanged = function(selected,item,subItem,nmListView){
+	if(selected && item){
+		winform.loadRecordIntoEditor(winform.visibleRecords[item]);
+	}
+}
+
+winform.listEntries.onDoubleClick = function(item,subItem,nmListView){
+	if(item){
+		winform.loadRecordIntoEditor(winform.visibleRecords[item]);
+		winform.editWord.setFocus();
+	}
+}
+
+winform.listEntries.onRightClick = function(item,subItem,nmListView){
+	if(!item) return;
+	winform.listEntries.selIndex = item;
+	var record = winform.visibleRecords[item];
+	if(!record) return;
+	winform.loadRecordIntoEditor(record);
+	var tableInfo = winform.project.tables[record.tableIndex];
+	var entry = tableInfo.entries[record.entryIndex];
+	var x,y = win.getMessagePos();
+	var popmenu = win.ui.popmenu(winform);
+	popmenu.add('编辑词条',function(id){
+		winform.editWord.setFocus();
+	});
+	popmenu.add('设为首选',function(id){
+		winform.makeSelectedEntryPreferred();
+	});
+	popmenu.add('上移',function(id){
+		winform.moveSelectedEntry(-1);
+	});
+	popmenu.add('下移',function(id){
+		winform.moveSelectedEntry(1);
+	});
+	popmenu.add('移到顶部',function(id){
+		winform.moveSelectedEntryToTop();
+	});
+	popmenu.add('切换固顶',function(id){
+		winform.chkFixed.checked = !winform.chkFixed.checked;
+		winform.applySelectedEntry();
+	});
+	popmenu.add('切换删除/屏蔽',function(id){
+		winform.chkDeleted.checked = !winform.chkDeleted.checked;
+		winform.applySelectedEntry();
+	});
+	popmenu.add('删除词条',function(id){
+		winform.btnDeleteEntry.oncommand();
+	});
+	popmenu.add('按编码筛选',function(id){
+		winform.editCodeFilter.text = entry.code:"";
+		winform.editWordFilter.text = "";
+		winform.chkFuzzy.checked = false;
+		winform.refreshEntries(record.tableIndex,record.entryIndex);
+	});
+	popmenu.add('按候选筛选',function(id){
+		winform.editCodeFilter.text = "";
+		winform.editWordFilter.text = entry.word:"";
+		winform.chkFuzzy.checked = true;
+		winform.refreshEntries(record.tableIndex,record.entryIndex);
+	});
+	popmenu.add('按分类筛选',function(id){
+		winform.cmbCategoryFilter.selText = tableInfo.alias;
+		if(!winform.cmbCategoryFilter.findEx(tableInfo.alias)){
+			winform.cmbCategoryFilter.selText = tableInfo.category;
+		}
+		winform.refreshEntries(record.tableIndex,record.entryIndex);
+	});
+	popmenu.popup(x,y,true);
+}
+
 winform.btnApplyTable.oncommand = function(id,event){
-	winform.applySelectedTable();
+	winform.applySelectedEntry();
+}
+
+winform.btnMakePreferred.oncommand = function(id,event){
+	winform.makeSelectedEntryPreferred();
+}
+
+winform.btnMoveEntryTop.oncommand = function(id,event){
+	winform.moveSelectedEntryToTop();
+}
+
+winform.btnMoveEntryUp.oncommand = function(id,event){
+	winform.moveSelectedEntry(-1);
+}
+
+winform.btnMoveEntryDown.oncommand = function(id,event){
+	winform.moveSelectedEntry(1);
+}
+
+winform.btnAddEntry.oncommand = function(id,event){
+	var table,tableIndex = winform.currentTable();
+	if(!table){
+		return winform.msgboxErr("请先选择左侧具体码表，或在全部码表中选中目标表的一条记录。");
+	}
+	var word = ..string.trim(winform.editWord.text);
+	var rawCode = ..string.trim(winform.editCode.text);
+	if(!#word || !#rawCode){
+		return winform.msgboxErr("请先在右侧填写词条和编码。");
+	}
+	var code,fixed,deleted = ..wubi.xhyxProject.splitCode(rawCode);
+	..table.push(table.entries,{
+		word = word;
+		code = code;
+		fixed = winform.chkFixed.checked || fixed;
+		deleted = winform.chkDeleted.checked || deleted;
+		sourceLine = #table.entries + 3;
+		order = #table.entries + 1;
+	});
+	winform.duplicateIndexDirty = true;
+	winform.refreshTables();
+	winform.listbox.selIndex = tableIndex + 1;
+	winform.refreshEntries(tableIndex,#table.entries);
+	winform.setStatus("已新增词条：" + word);
+}
+
+winform.btnDeleteEntry.oncommand = function(id,event){
+	var record = winform.selectedRecord;
+	if(!record){
+		return winform.msgboxErr("请先选择一个词条。");
+	}
+	var table = winform.project.tables[record.tableIndex];
+	var entry = table.entries[record.entryIndex];
+	if(!winform.msgAsk("删除词条「" + (entry.word:"") + "」？")) return;
+	var scopeTableIndex = winform.selectedScopeTableIndex();
+	..table.remove(table.entries,record.entryIndex);
+	for(i=1;#table.entries;1){
+		table.entries[i].order = i;
+	}
+	winform.duplicateIndexDirty = true;
+	winform.selectedRecord = null;
+	winform.refreshTables();
+	winform.listbox.selIndex = (scopeTableIndex === 0) ? 1 : record.tableIndex + 1;
+	winform.refreshEntries(record.tableIndex,record.entryIndex <= #table.entries ? record.entryIndex : #table.entries);
+	winform.setStatus("已删除词条。");
 }
 
 winform.btnImportRoot.oncommand = function(id,event){
@@ -109,35 +639,53 @@ winform.btnImportRoot.oncommand = function(id,event){
 	}
 	var project,errors = ..wubi.xhyxProject.importDirectory(root);
 	winform.project = project;
+	winform.duplicateIndexDirty = true;
 	..wubi.xhyxProject.saveProject(project);
 	winform.refreshTables();
 	winform.setStatus(string.format("已导入目录：%s，错误：%d",root,#errors));
 	if(#errors){
-		winform.editTable.text = ..string.join(errors,"\r\n");
+		winform.msgbox(..string.join(errors,'\r\n'));
 	}
+}
+
+winform.btnImportUser.oncommand = function(id,event){
+	if(!winform.flushEditor()) return;
+	var path = ..fsys.dlg.open("小鹤码表(*.txt)|*.txt|","导入用户词库",,winform);
+	if(!path) return;
+	var dir = ..io.splitpath(path).dir;
+	var userTable,err = ..wubi.xhyxProject.parseTableFile(path,dir);
+	if(!userTable){
+		return winform.msgboxErr(err:"导入用户词库失败。");
+	}
+	var stats = ..wubi.xhyxProject.mergeUserTable(winform.project,userTable);
+	winform.duplicateIndexDirty = true;
+	..wubi.xhyxProject.saveProject(winform.project);
+	winform.refreshTables();
+	winform.setStatus(string.format("已导入用户词库：新增 %d，更新 %d，删除 %d，固顶 %d",stats.added,stats.updated,stats.deleted,stats.fixed));
 }
 
 winform.btnLoadProject.oncommand = function(id,event){
 	winform.project = ..wubi.xhyxProject.loadProject();
+	winform.duplicateIndexDirty = true;
 	winform.refreshTables();
 	winform.setStatus("已加载小鹤项目。");
 }
 
 winform.btnSaveProject.oncommand = function(id,event){
-	if(!winform.applySelectedTable()) return;
+	if(!winform.flushEditor()) return;
 	..wubi.xhyxProject.saveProject(winform.project);
 	winform.setStatus("已保存小鹤项目。");
 }
 
 winform.btnExportFlypy.oncommand = function(id,event){
-	if(!winform.applySelectedTable()) return;
+	if(!winform.flushEditor()) return;
 	var outputDir = ..io.appData("/aardio/std/wubi/xhyx/export");
 	var paths = ..wubi.xhyxProject.exportFlypyTables(winform.project,outputDir);
 	winform.setStatus(string.format("已导出小鹤 txt：%d 个文件 -> %s",#paths,outputDir));
 }
 
 winform.btnGenerateLex.oncommand = function(id,event){
-	if(!winform.applySelectedTable()) return;
+	if(!winform.flushEditor()) return;
 	var path = ..fsys.dlg.save("*.lex|*.lex||","保存微软五笔 .lex",,winform,,"xhyx");
 	if(!path) return;
 	var ret,err = ..wubi.xhyxProject.saveLex(winform.project,path);
@@ -146,7 +694,7 @@ winform.btnGenerateLex.oncommand = function(id,event){
 }
 
 winform.btnInstallLex.oncommand = function(id,event){
-	if(!winform.applySelectedTable()) return;
+	if(!winform.flushEditor()) return;
 	if(!winform.msgAsk("将替换系统微软五笔码表，继续吗？")) return;
 	var ret,err = ..win.invoke(
 		function(project,winform){
@@ -158,24 +706,59 @@ winform.btnInstallLex.oncommand = function(id,event){
 	winform.setStatus("已安装到系统微软五笔码表。");
 }
 
+winform.showWubiPreview = function(text,kw){
+	winform.previewMode = true;
+	winform.visibleRecords = {};
+	winform.listEntries.clear();
+	winform.clearEditor();
+	var shown = 0;
+	for line in ..string.lines(text){
+		if(#kw && !..string.startWith(line,kw)) continue;
+		var parts = ..string.splitEx(line,"\t");
+		if(#parts < 2) continue;
+		shown++;
+		winform.listEntries.addItem({
+			tostring(shown);
+			parts[1]:"";
+			parts[2]:"";
+			"Wubi 预览";
+			"";
+			"";
+			"";
+			#parts >= 3 ? ("权重 " + parts[3]) : "Wubi 预览";
+		});
+	}
+	winform.setStatus(#kw ? ("已按前缀预览：" + kw) : "已预览 Wubi 文本。");
+}
+
 winform.btnPreviewWubi.oncommand = function(id,event){
-	if(!winform.applySelectedTable()) return;
+	if(!winform.flushEditor()) return;
 	var text = ..wubi.xhyxProject.toWubiText(winform.project);
-	var kw = ..string.trim(winform.editSearch.text);
-	if(#kw){
-		var lines = {};
-		for line in ..string.lines(text){
-			if(..string.startWith(line,kw)){
-				..table.push(lines,line);
+	var kw = ..string.trim(winform.editCodeFilter.text);
+	winform.showWubiPreview(text,kw);
+}
+
+winform.openLexTable = function(lexName,lexPath){
+	winform.setStatus("正在打开码表：" + (lexName:""));
+	thread.invoke(
+		function(winform,lexName,lexPath){
+			import wubi.xhyxProject;
+			var project,err = wubi.xhyxProject.fromWubiLex(lexName,lexPath);
+			if(!project){
+				return winform.msgboxErr(err:"打开码表失败。");
 			}
-		}
-		winform.editTable.text = ..string.join(lines,"\r\n");
-		winform.setStatus("已按前缀预览：" + kw);
-	}
-	else {
-		winform.editTable.text = text;
-		winform.setStatus("已预览 Wubi 文本。");
-	}
+
+			winform.project = project;
+			winform.duplicateIndexDirty = true;
+			winform.editRoot.text = lexPath:"";
+			winform.refreshTables();
+			winform.listbox.selIndex = 1;
+			winform.showSelectedTable();
+			winform.listEntries.setFocus();
+			winform.setStatus("已用小鹤编辑器打开：" + (lexName:""));
+		},winform,lexName,lexPath
+	);
+	return true;
 }
 
 winform.refreshTables();

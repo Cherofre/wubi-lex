@@ -72,6 +72,40 @@ removeByIndex = function(idx){
 	return lexName ? remove(lexName);
 }
 
+defaultCopyName = function(lexName){
+	var baseName = (lexName:"") + " - 副本";
+	if(!..config.lex.files[baseName]) return baseName;
+	for(i=2;999;1){
+		var copyName = baseName + tostring(i);
+		if(!..config.lex.files[copyName]) return copyName;
+	}
+	return baseName;
+}
+
+copy = function(lexName,winform){
+	var sourcePath = ..config.lex.files[lexName];
+	if(!sourcePath || ..string.startWith(sourcePath,"http://",true) || !..io.exist(sourcePath)){
+		if(winform) winform.msgErr("只能复制已下载的本地码表。");
+		return;
+	}
+
+	var lexPath,copyName = newFile(winform,,defaultCopyName(lexName));
+	if(!lexPath) return;
+	winform.publish("beforeAddLexFile");
+	..fsys.copy(sourcePath,lexPath);
+	if(!..io.exist(lexPath)){
+		winform.publish("afterLexListUpdated",false,copyName);
+		return;
+	}
+	winform.publish("afterLexListUpdated",true,copyName);
+	return lexPath,copyName;
+}
+
+copyByIndex = function(idx,winform){
+	var lexName = ..config.lex.names[idx];
+	return lexName ? copy(lexName,winform);
+}
+
 updatePath = function(lexName,path){
 	if(..config.lex.files[lexName]){
 			..config.lex.files[lexName] = path;
@@ -352,6 +386,8 @@ newFile(.(winform,lexName) = 创建新的码表文件\n可选用lexName指定默
 updatePath(.(lexName,path) = 更新码表配置中的文件路径
 remove(.(lexName) = 移除指定名称的码表 
 removeByIndex(.(idx) = 使用索引移除码表
+copy(.(lexName,winform) = 复制指定码表为新码表
+copyByIndex(.(idx,winform) = 使用索引复制码表
 valid(.(lexName) = 检测码表是否有效
 getPathByIndex(.(idx) = 使用索引返回码表文件路径
 getNameByIndex(.(idx) = 使用名称返回码表名称

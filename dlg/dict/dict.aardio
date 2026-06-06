@@ -34,9 +34,9 @@ tbs.skin({
 	}
 })
 
-tbs.loadForm(1,"\dlg\dict\lex.aardio" );
-tbs.loadForm(2,"\dlg\dict\flypy.aardio" );
-tbs.loadForm(3,"\dlg\dict\phrase.aardio" );
+var frmLex = tbs.loadForm(1,"\dlg\dict\lex.aardio" );
+var frmFlypy = tbs.loadForm(2,"\dlg\dict\flypy.aardio" );
+var frmPhrase = tbs.loadForm(3,"\dlg\dict\phrase.aardio" );
 tbs.selIndex = 1;
 
 winform.showLex = function(){
@@ -50,6 +50,13 @@ winform.showPhrase = function(){
 winform.showFlypy = function(){
 	tbs.selIndex = 2;
 }
+
+winform.openFlypyEditor = function(lexName,lexPath){
+	tbs.selIndex = 2;
+	frmFlypy.openLexTable(lexName,lexPath);
+}
+
+tbs.panel.openFlypyEditor = winform.openFlypyEditor;
 
 winform.navImTip.skin({
 	background={

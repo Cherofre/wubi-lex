@@ -181,6 +181,10 @@ winform.listbox.wndproc = function(hwnd,message,wParam,lParam){
 						winform.listbox.delete(selIndex);
 						app.lexContents.removeByIndex(selIndex-1);
 					} ) 
+
+					winform.popmenu.add('复制码表',function(id){
+						app.lexContents.copyByIndex(selIndex-1,winform);
+					} )
 					
 					winform.popmenu.add();	
 					winform.popmenu.add('安装到系统码表',function(id){ 
@@ -228,6 +232,16 @@ winform.listbox.wndproc = function(hwnd,message,wParam,lParam){
 					winform.popmenu.add();
 					var lexPath = app.lexContents.getPathByIndex(selIndex-1)
 					var lexName = app.lexContents.getNameByIndex(selIndex-1)
+					winform.popmenu.add('用小鹤编辑器打开',function(id){
+						if(winform.parent && winform.parent.openFlypyEditor){
+							winform.parent.openFlypyEditor(lexName,lexPath)
+						}
+						else {
+							winform.msgErr("小鹤编辑器入口未初始化。")
+						}
+					} )
+
+					winform.popmenu.add();
 					winform.popmenu.add('词频优化：重新计算权重',function(id){  
 						winform.listbox.disabled = true;
 						

@@ -16,6 +16,7 @@
 - Start with: run WubiLex in aardio IDE and smoke the visible `词库 -> 小鹤` workflow.
 - Next verification: open `default.aproj` in aardio, import a real Flypy directory, exercise virtual-list search/edit/reorder, then generate and parse a temp `.lex`.
 - Watch out for: `aardio.exe <script>` does not reliably execute scripts in this environment; do not treat that as runtime verification.
+- 2026-08-19 UI smoke (user-verified): WubiLex main window opens, `词库 -> 小鹤` tab loads without API errors, and the vlistview grid shows rows with working right-click/double-click. Remaining: selection-key recovery, Wubi preview, `复制码表`, `编辑码表`, order controls, user-import, `.lex` generation/probe, and system install.
 
 ## Progress Summary
 - [x] Created/continued WubiLex fork branch `codex/xhyx-manager`.

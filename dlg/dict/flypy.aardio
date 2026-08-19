@@ -941,27 +941,33 @@ winform.openLexTable = function(lexName,lexPath){
 	return true;
 }
 
-winform.layoutScaleNames = {
-	"btnAddEntry";"btnApplyTable";"btnDeleteEntry";"btnExportFlypy";"btnGenerateLex";
-	"btnImportRoot";"btnImportUser";"btnInstallLex";"btnLoadProject";"btnPreviewWubi";
-	"btnResetQuery";"btnSaveProject";"btnMakePreferred";"btnMoveEntryDown";"btnMoveEntryTop";
-	"btnMoveEntryUp";"chkDeleted";"chkDeletedOnly";"chkFixed";"chkFixedOnly";
-	"chkFuzzy";"chkShowAllResults";"cmbCategoryFilter";"cmbDuplicateFilter";"editCode";
-	"editCodeFilter";"editRoot";"editSource";"editTable";"editWordFilter";
-	"editWord";"lbCode";"lbEditor";"lbRoot";"lbSource";
-	"lbWord";"listEntries";"listbox";"status";
+var layoutState = {
+	names = {
+		"btnAddEntry";"btnApplyTable";"btnDeleteEntry";"btnExportFlypy";"btnGenerateLex";
+		"btnImportRoot";"btnImportUser";"btnInstallLex";"btnLoadProject";"btnPreviewWubi";
+		"btnResetQuery";"btnSaveProject";"btnMakePreferred";"btnMoveEntryDown";"btnMoveEntryTop";
+		"btnMoveEntryUp";"chkDeleted";"chkDeletedOnly";"chkFixed";"chkFixedOnly";
+		"chkFuzzy";"chkShowAllResults";"cmbCategoryFilter";"cmbDuplicateFilter";"editCode";
+		"editCodeFilter";"editRoot";"editSource";"editTable";"editWordFilter";
+		"editWord";"lbCode";"lbEditor";"lbRoot";"lbSource";
+		"lbWord";"listEntries";"listbox";"status";
+	};
+	designW = 0;
+	designH = 0;
+	lastLayoutW = 0;
+	lastLayoutH = 0;
+	lastPanelW = 0;
+	lastPanelH = 0;
 };
 
 winform.captureLayout = function(){
 	var rc = ..win.getClientRect(winform.hwnd);
-	winform.layoutDesignW = rc.width();
-	winform.layoutDesignH = rc.height();
-	winform._lastLayoutW = rc.width();
-	winform._lastLayoutH = rc.height();
-	winform._lastPanelW = 0;
-	winform._lastPanelH = 0;
-	for(i=1;#winform.layoutScaleNames;1){
-		var c = winform[winform.layoutScaleNames[i]];
+	layoutState.designW = rc.width();
+	layoutState.designH = rc.height();
+	layoutState.lastLayoutW = rc.width();
+	layoutState.lastLayoutH = rc.height();
+	for(i=1;#layoutState.names;1){
+		var c = winform[layoutState.names[i]];
 		if(!c) continue;
 		c._left = c.left;
 		c._top = c.top;
@@ -971,14 +977,14 @@ winform.captureLayout = function(){
 }
 
 winform.layoutPanels = function(){
-	if(!winform.layoutDesignW) return;
+	if(!layoutState.designW) return;
 	var rc = ..win.getClientRect(winform.hwnd);
 	var w,h = rc.width(),rc.height();
 	if(w < 200 || h < 200) return;
-	var sx = w / winform.layoutDesignW;
-	var sy = h / winform.layoutDesignH;
-	for(i=1;#winform.layoutScaleNames;1){
-		var c = winform[winform.layoutScaleNames[i]];
+	var sx = w / layoutState.designW;
+	var sy = h / layoutState.designH;
+	for(i=1;#layoutState.names;1){
+		var c = winform[layoutState.names[i]];
 		if(!(c && c._left)) continue;
 		c.left = ..math.round(c._left * sx);
 		c.top = ..math.round(c._top * sy);
@@ -993,9 +999,9 @@ winform.layoutTick = function(){
 	if(panel && panel.hwnd){
 		var prc = ..win.getClientRect(panel.hwnd);
 		var pw,ph = prc.width(),prc.height();
-		if(pw != winform._lastPanelW || ph != winform._lastPanelH){
-			winform._lastPanelW = pw;
-			winform._lastPanelH = ph;
+		if(pw != layoutState.lastPanelW || ph != layoutState.lastPanelH){
+			layoutState.lastPanelW = pw;
+			layoutState.lastPanelH = ph;
 			if(pw >= 200 && ph >= 200){
 				..win.setPos(winform.hwnd,0,0,pw,ph);
 			}
@@ -1004,9 +1010,9 @@ winform.layoutTick = function(){
 	// 自己的尺寸变化时，按比例重排控件
 	var rc = ..win.getClientRect(winform.hwnd);
 	var w,h = rc.width(),rc.height();
-	if(w != winform._lastLayoutW || h != winform._lastLayoutH){
-		winform._lastLayoutW = w;
-		winform._lastLayoutH = h;
+	if(w != layoutState.lastLayoutW || h != layoutState.lastLayoutH){
+		layoutState.lastLayoutW = w;
+		layoutState.lastLayoutH = h;
 		winform.layoutPanels();
 	}
 }

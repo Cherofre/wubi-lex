@@ -155,6 +155,16 @@ class WubiLexWiringTests(unittest.TestCase):
         self.assertIn("PREVIEW_LIMIT = 5000", source)
         self.assertIn("limited = true", source)
 
+    def test_flypy_editor_scales_layout_proportionally_on_resize(self) -> None:
+        source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")
+
+        self.assertIn("winform.layoutScaleNames = {", source)
+        self.assertIn("winform.captureLayout = function()", source)
+        self.assertIn("winform.layoutPanels = function()", source)
+        self.assertIn("winform.onResize = function()", source)
+        self.assertIn("winform.captureLayout();", source)
+        self.assertIn("layoutDesignW", source)
+
     def test_main_lex_context_menu_can_copy_selected_local_lex(self) -> None:
         lex_source = (ROOT / "dlg" / "dict" / "lex.aardio").read_text(encoding="utf-8")
         contents_source = (ROOT / "lib" / "app" / "lexContents.aardio").read_text(encoding="utf-8")

@@ -161,6 +161,8 @@ class WubiLexWiringTests(unittest.TestCase):
         self.assertIn("winform.layoutScaleNames = {", source)
         self.assertIn("winform.captureLayout = function()", source)
         self.assertIn("winform.layoutPanels = function()", source)
+        self.assertIn("winform.layoutTick = function()", source)
+        self.assertIn("winform.setInterval(300,winform.layoutTick)", source)
         self.assertIn("winform.onResize = function()", source)
         self.assertIn("winform.captureLayout();", source)
         self.assertIn("layoutDesignW", source)

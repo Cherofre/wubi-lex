@@ -956,6 +956,10 @@ winform.captureLayout = function(){
 	var rc = ..win.getClientRect(winform.hwnd);
 	winform.layoutDesignW = rc.width();
 	winform.layoutDesignH = rc.height();
+	winform._lastLayoutW = rc.width();
+	winform._lastLayoutH = rc.height();
+	winform._lastPanelW = 0;
+	winform._lastPanelH = 0;
 	for(i=1;#winform.layoutScaleNames;1){
 		var c = winform[winform.layoutScaleNames[i]];
 		if(!c) continue;
@@ -983,11 +987,36 @@ winform.layoutPanels = function(){
 	}
 }
 
+winform.layoutTick = function(){
+	// 父面板（custom 容器）变化时，主动把自己铺满面板
+	var panel = winform.parent;
+	if(panel && panel.hwnd){
+		var prc = ..win.getClientRect(panel.hwnd);
+		var pw,ph = prc.width(),prc.height();
+		if(pw != winform._lastPanelW || ph != winform._lastPanelH){
+			winform._lastPanelW = pw;
+			winform._lastPanelH = ph;
+			if(pw >= 200 && ph >= 200){
+				..win.setPos(winform.hwnd,0,0,pw,ph);
+			}
+		}
+	}
+	// 自己的尺寸变化时，按比例重排控件
+	var rc = ..win.getClientRect(winform.hwnd);
+	var w,h = rc.width(),rc.height();
+	if(w != winform._lastLayoutW || h != winform._lastLayoutH){
+		winform._lastLayoutW = w;
+		winform._lastLayoutH = h;
+		winform.layoutPanels();
+	}
+}
+
 winform.onResize = function(){
 	winform.layoutPanels();
 }
 
 winform.captureLayout();
+winform.setInterval(300,winform.layoutTick);
 winform.refreshTables();
 winform.show();
 return winform;

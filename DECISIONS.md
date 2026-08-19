@@ -31,6 +31,18 @@
 - Alternatives considered: Duplicate only the list entry; rejected because editing either entry would still modify the same underlying file.
 - Consequences / follow-up: The copy action is offered only for downloaded/local tables; network tables still need download first.
 
+- Status: active
+- Decision: Use Aardio `vlistview` for the Flypy entry grid and keep a filtered row-reference cache in the UI.
+- Reason: The previous implementation synchronously inserted every visible entry into a real list view, which caused lag for large imported tables. `vlistview` is an existing local standard-library control and preserves the current listview event API.
+- Alternatives considered: Keep increasing the display limit or add only a redraw optimization; rejected because neither removes the per-row insertion cost.
+- Consequences / follow-up: Real UI smoke must verify virtual row rendering, selection, right-click, double-click, and scrolling before claiming the performance issue fully resolved.
+
+- Status: active
+- Decision: Treat project root and project JSON as separate persisted state; opening a standalone `.lex` does not overwrite the Flypy import root.
+- Reason: A `.lex` path is a file, not a source directory, and the editor must remain portable across machines.
+- Alternatives considered: Reuse the opened file path as the root field; rejected because it produces an invalid directory default and can mislead later imports.
+- Consequences / follow-up: Directory import updates `project.root`; standalone lex opening uses the appdata default until the user chooses a source directory.
+
 ## Decision Log
 
 ## YYYY-MM-DD - Example Decision Format

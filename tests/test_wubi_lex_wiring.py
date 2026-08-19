@@ -32,11 +32,27 @@ class WubiLexWiringTests(unittest.TestCase):
         self.assertIn("table.alias + '\\r\\n'", source)
         self.assertIn("entry.word + '\\t' + entryCode(entry) + '\\r\\n'", source)
 
+    def test_xhyx_project_normalizes_loaded_shape_and_reports_corrupt_json(self) -> None:
+        source = (ROOT / "lib" / "wubi" / "xhyxProject.aardio").read_text(encoding="utf-8")
+
+        self.assertIn("normalizeProject = function(project)", source)
+        self.assertIn("normalizeBoolean = function(value", source)
+        self.assertIn("小鹤项目文件格式损坏", source)
+        self.assertIn("web.json.tryParse", source)
+
+    def test_xhyx_export_avoids_colliding_alias_filenames(self) -> None:
+        source = (ROOT / "lib" / "wubi" / "xhyxProject.aardio").read_text(encoding="utf-8")
+
+        self.assertIn("usedPaths", source)
+        self.assertIn("while(usedPaths", source)
+        self.assertIn(' + " (" + suffix + ").txt"', source)
+
     def test_flypy_editor_page_has_desktop_style_table_and_editor_controls(self) -> None:
         source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")
 
-        self.assertIn('listEntries={cls="listview"', source)
+        self.assertIn('listEntries={cls="vlistview"', source)
         self.assertIn("winform.listEntries.setColumns", source)
+        self.assertIn("winform.listEntries.onGetDispItem", source)
         self.assertIn('{"序号";"编码";"词条";"分类";"原行";"固顶";"删除";"来源文件"}', source)
         self.assertIn('"全部码表  (%d)"', source)
         self.assertIn("winform.selectedScopeTableIndex", source)
@@ -70,6 +86,30 @@ class WubiLexWiringTests(unittest.TestCase):
         self.assertIn("if(options.duplicateMode) winform.ensureDuplicateIndex();", source)
         self.assertNotIn("winform.rebuildDuplicateIndex();\n\tvar scopeTableIndex", source)
         self.assertIn("winform.btnResetQuery.oncommand", source)
+
+    def test_flypy_editor_uses_portable_project_root_and_dirty_state(self) -> None:
+        source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")
+        project_source = (ROOT / "lib" / "wubi" / "xhyxProject.aardio").read_text(encoding="utf-8")
+
+        self.assertNotIn("flypy-table-manager\\local-data\\active", source)
+        self.assertIn('winform.editRoot.text = winform.project.root', source)
+        self.assertIn("fsys.dlg.openDir", source)
+        self.assertIn("winform.projectDirty = false", source)
+        self.assertIn("winform.markProjectDirty", source)
+        self.assertIn("winform.hasPendingEditorChanges", source)
+        self.assertIn("winform.hasUnsavedChanges", source)
+        self.assertIn("winform.saveCurrentProject", source)
+        self.assertIn("winform.onClose = function", source)
+        self.assertIn("project.root", project_source)
+
+    def test_flypy_editor_batches_list_refresh_and_restores_record_identity(self) -> None:
+        source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")
+
+        self.assertIn("winform.selectedRecordKey", source)
+        self.assertIn("winform.recordKey = function(record)", source)
+        self.assertIn("winform.findRecordByKey = function(key)", source)
+        self.assertIn("winform.listEntries.setRedraw(false)", source)
+        self.assertIn("winform.listEntries.setRedraw(true)", source)
 
     def test_flypy_editor_page_exposes_candidate_order_controls(self) -> None:
         source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")

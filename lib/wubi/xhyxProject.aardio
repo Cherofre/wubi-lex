@@ -32,7 +32,49 @@ newProject = function(){
 	return {
 		version = 1;
 		tables = {};
+		root = "";
 	};
+}
+
+normalizeBoolean = function(value,defaultValue=false){
+	if(type(value)==type.boolean) return value;
+	if(type(value)==type.number) return value != 0;
+	if(type(value)==type.string){
+		var text = ..string.lower(..string.trim(value));
+		if(text=="true" || text=="1") return true;
+		if(text=="false" || text=="0" || !#text) return false;
+	}
+	return defaultValue;
+}
+
+normalizeProject = function(project){
+	if(type(project)!=type.table) return newProject();
+	if(type(project.tables)!=type.table) project.tables = {};
+	project.version = project.version : 1;
+	project.root = ..string.replace(project.root : "","\\","/");
+	for(ti=1;#project.tables;1){
+		var tableInfo = project.tables[ti];
+		if(type(tableInfo)!=type.table) tableInfo = {};
+		project.tables[ti] = tableInfo;
+		tableInfo.alias = ..string.trim(tableInfo.alias : "") : "未命名码表";
+		tableInfo.category = ..string.trim(tableInfo.category : "") : "未分类";
+		tableInfo.relativePath = ..string.replace(tableInfo.relativePath : "","\\","/");
+		tableInfo.order = type(tableInfo.order)==type.number ? tableInfo.order : ti;
+		if(type(tableInfo.entries)!=type.table) tableInfo.entries = {};
+		for(ei=1;#tableInfo.entries;1){
+			var entry = tableInfo.entries[ei];
+			if(type(entry)!=type.table) entry = {};
+			tableInfo.entries[ei] = entry;
+			entry.word = entry.word : "";
+			entry.code = ..string.trim(entry.code : "");
+			entry.fixed = normalizeBoolean(entry.fixed);
+			entry.deleted = normalizeBoolean(entry.deleted);
+			entry.sourceLine = type(entry.sourceLine)==type.number ? entry.sourceLine : ei + 2;
+			entry.order = ei;
+		}
+		tableInfo.order = ti;
+	}
+	return project;
 }
 
 splitCode = function(rawCode){
@@ -107,7 +149,8 @@ loadTableOrder = function(root){
 	var text = ..string.load(statePath);
 	if(!text) return {};
 	text = stripBom(text);
-	var data = ..web.json.parse(text);
+	var data,err = ..web.json.tryParse(text);
+	if(err) return {};
 	var order = {};
 	if(data && data.tableOrder){
 		for(i=1;#data.tableOrder;1){
@@ -119,6 +162,7 @@ loadTableOrder = function(root){
 
 importDirectory = function(root){
 	var project = newProject();
+	project.root = ..string.replace(root:"","\\","/");
 	var rank = loadTableOrder(root);
 	var push = ..table.push;
 	var errors = {};
@@ -197,9 +241,13 @@ loadProject = function(path){
 	path = path : PROJECT_PATH;
 	if(!..io.exist(path)) return newProject();
 	var text = ..string.load(path);
-	if(!text) return newProject();
-	var project = ..web.json.parse(stripBom(text));
-	return project : newProject();
+	if(!text) return null,"小鹤项目文件读取失败：" + path;
+	var project;
+	var parseError;
+	project,parseError = ..web.json.tryParse(stripBom(text));
+	if(parseError) return null,"小鹤项目文件格式损坏：" + path;
+	if(type(project)!=type.table) return null,"小鹤项目文件格式损坏：" + path;
+	return normalizeProject(project);
 }
 
 safeFilename = function(name){
@@ -233,9 +281,19 @@ exportFlypyTables = function(project,outputDir){
 	..io.createDir(outputDir);
 	var paths = {};
 	var push = ..table.push;
+	var usedPaths = {};
 	for(i=1;#project.tables;1){
 		var table = project.tables[i];
-		var path = ..io.joinpath(outputDir,safeFilename(table.alias) + ".txt");
+		var baseName = safeFilename(table.alias);
+		var fileName = baseName + ".txt";
+		var path = ..io.joinpath(outputDir,fileName);
+		var suffix = 2;
+		while(usedPaths[..string.lower(path)]){
+			fileName = baseName + " (" + suffix + ").txt";
+			path = ..io.joinpath(outputDir,fileName);
+			suffix++;
+		}
+		usedPaths[..string.lower(path)] = true;
 		..string.save(path,'\xEF\xBB\xBF' + serializeTable(table));
 		push(paths,path);
 	}

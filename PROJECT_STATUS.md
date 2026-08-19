@@ -43,6 +43,7 @@
 - Last command: `python -m unittest discover -s tests`
 - Result: pass, 24 tests total with 1 skipped.
 - Evidence / notes: Also ran `git diff --check` successfully. Static regression now checks order controls, user import wiring, user merge helpers, and the main lexicon `复制码表` wiring. Ran read-only Python contract checks against `I:\AI\Vibe Coding\flypy-table-manager\local-data\active\imported`: generated preview still contains `ymy 有没有` and `hhh 哈哈哈` anchors; separate merge of `用户.txt` reported `{'added': 4, 'updated': 0, 'deleted': 0, 'fixed': 2}` against the already-deleted active base.
+- 2026-08-19 takeover re-verification: real-data import of `local-data\active` = 12 tables / 158,256 records -> 163,268 Wubi rows with `ymy`/`hhh` anchors; user merge on current `用户.txt` = `{"added": 0, "updated": 6, "deleted": 0, "fixed": 2}`. Post-review commit `3f5d7ca` hardens the vlistview paint path (fill-and-return item, null guards, guarded `enableDoubleBuffering`) and replaces the full-project selection scan with an O(visible) post-pass. 24 tests still green after the change.
 
 ## Blockers And Risks
 - Full visible workflow in Aardio IDE still needs manual smoke. The prior headless Aardio smoke was found unreliable and is now skipped unless a real runner is supplied.

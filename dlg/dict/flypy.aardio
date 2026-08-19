@@ -76,17 +76,24 @@ DUPLICATE_MODE_BY_LABEL = {
 winform.listEntries.setColumns({"序号";"编码";"词条";"分类";"原行";"固顶";"删除";"来源文件"},{52;86;132;92;54;50;50;-1});
 winform.listEntries.fullRow = true;
 winform.listEntries.gridLines = true;
-winform.listEntries.enableDoubleBuffering();
+if(winform.listEntries.enableDoubleBuffering) winform.listEntries.enableDoubleBuffering();
 winform.listEntries.onGetDispItem = function(item,row,col){
 	if(winform.previewMode){
 		var preview = winform.previewRows[row];
-		if(!preview) return {text=""};
-		return {text=preview[col] : ""};
+		item.text = preview ? (preview[col] : "") : "";
+		return item;
 	}
 	var record = winform.visibleRows[row];
-	if(!record) return {text=""};
+	if(!record){
+		item.text = "";
+		return item;
+	}
 	var tableInfo = winform.project.tables[record.tableIndex];
-	var entry = tableInfo.entries[record.entryIndex];
+	var entry = tableInfo && tableInfo.entries[record.entryIndex];
+	if(!entry){
+		item.text = "";
+		return item;
+	}
 	var values = {
 		tostring(row);
 		..wubi.xhyxProject.entryCode(entry);
@@ -97,7 +104,8 @@ winform.listEntries.onGetDispItem = function(item,row,col){
 		entry.deleted ? "删除" : "";
 		tableInfo.relativePath:"";
 	};
-	return {text=values[col] : ""};
+	item.text = values[col] : "";
+	return item;
 }
 
 winform.btnLoadProject.skin(style.primaryButton);
@@ -464,7 +472,6 @@ winform.refreshEntries = function(preferredTableIndex,preferredEntryIndex,prefer
 	var shown = 0;
 	var total = 0;
 	var selectedRow = 1;
-	var preferredRecord = preferredRecordKey ? winform.findRecordByKey(preferredRecordKey) : null;
 	var scopeName = (scopeTableIndex && scopeTableIndex > 0) ? (winform.project.tables[scopeTableIndex].alias:"") : "全部码表";
 	for(ti=1;#winform.project.tables;1){
 		if(scopeTableIndex && scopeTableIndex > 0 && ti != scopeTableIndex) continue;
@@ -480,11 +487,19 @@ winform.refreshEntries = function(preferredTableIndex,preferredEntryIndex,prefer
 			var row = winform.addEntryRow(tableInfo,ti,entry,ei,shown);
 			winform.visibleRecords[row] = {tableIndex=ti;entryIndex=ei};
 			if(preferredTableIndex && preferredEntryIndex && preferredTableIndex == ti && preferredEntryIndex == ei) selectedRow = row;
-			if(preferredRecord && preferredRecord.tableIndex == ti && preferredRecord.entryIndex == ei) selectedRow = row;
 		}
 	}
 	winform.listEntries.count = shown;
 	if(shown){
+		if(preferredRecordKey){
+			for(row=1;shown;1){
+				var record = winform.visibleRows[row];
+				if(record && winform.recordKey(record) == preferredRecordKey){
+					selectedRow = row;
+					break;
+				}
+			}
+		}
 		winform.listEntries.selIndex = selectedRow;
 		winform.loadRecordIntoEditor(winform.visibleRecords[selectedRow]);
 	}

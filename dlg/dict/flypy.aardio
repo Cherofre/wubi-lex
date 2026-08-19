@@ -953,8 +953,9 @@ winform.layoutScaleNames = {
 };
 
 winform.captureLayout = function(){
-	winform.layoutDesignW = winform.clientWidth();
-	winform.layoutDesignH = winform.clientHeight();
+	var rc = ..win.getClientRect(winform.hwnd);
+	winform.layoutDesignW = rc.width();
+	winform.layoutDesignH = rc.height();
 	for(i=1;#winform.layoutScaleNames;1){
 		var c = winform[winform.layoutScaleNames[i]];
 		if(!c) continue;
@@ -967,7 +968,8 @@ winform.captureLayout = function(){
 
 winform.layoutPanels = function(){
 	if(!winform.layoutDesignW) return;
-	var w,h = winform.clientWidth(),winform.clientHeight();
+	var rc = ..win.getClientRect(winform.hwnd);
+	var w,h = rc.width(),rc.height();
 	if(w < 200 || h < 200) return;
 	var sx = w / winform.layoutDesignW;
 	var sy = h / winform.layoutDesignH;

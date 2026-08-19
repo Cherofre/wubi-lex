@@ -16,6 +16,7 @@
 - Start with: run WubiLex in aardio IDE and smoke the visible `词库 -> 小鹤` workflow.
 - Next verification: open `default.aproj` in aardio, import a real Flypy directory, exercise virtual-list search/edit/reorder, then generate and parse a temp `.lex`.
 - Watch out for: `aardio.exe <script>` does not reliably execute scripts in this environment; do not treat that as runtime verification.
+- Aardio install found at `I:\AI\Vibe Coding\tools\aardio\` (stdlib readable there: `lib\win\ui\tabs.aardio`, `lib\win\ui\ctrl\metaProperty\_.aardio`). `tabs.loadForm` wraps child forms in a metaProperty proxy: `winform.clientWidth` becomes a numeric property and `winform.clientWidth()` raises "不支持此操作:call" inside resize dispatch — always read client size with top-level `..win.getClientRect(winform.hwnd)` instead.
 - 2026-08-19 UI smoke (user-verified): WubiLex main window opens, `词库 -> 小鹤` tab loads without API errors, and the vlistview grid shows rows with working right-click/double-click. Remaining: selection-key recovery, Wubi preview, `复制码表`, `编辑码表`, order controls, user-import, `.lex` generation/probe, and system install.
 
 ## Progress Summary

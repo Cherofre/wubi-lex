@@ -147,6 +147,14 @@ class WubiLexWiringTests(unittest.TestCase):
         self.assertIn("frmFlypy.openLexTable(lexName,lexPath)", dict_source)
         self.assertIn("winform.openLexTable = function(lexName,lexPath)", flypy_source)
 
+    def test_flypy_editor_handles_vlistview_selection_signatures(self) -> None:
+        source = (ROOT / "dlg" / "dict" / "flypy.aardio").read_text(encoding="utf-8")
+
+        self.assertIn("type(selected) == type.number", source)
+        self.assertIn("winform.listEntries.selIndex", source)
+        self.assertIn("PREVIEW_LIMIT = 5000", source)
+        self.assertIn("limited = true", source)
+
     def test_main_lex_context_menu_can_copy_selected_local_lex(self) -> None:
         lex_source = (ROOT / "dlg" / "dict" / "lex.aardio").read_text(encoding="utf-8")
         contents_source = (ROOT / "lib" / "app" / "lexContents.aardio").read_text(encoding="utf-8")

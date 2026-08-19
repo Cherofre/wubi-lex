@@ -10,45 +10,45 @@ import style;
 /*DSG{{*/
 var winform = win.form(text="WubiLex - 小鹤管理";right=977;bottom=602;bgcolor=16777215)
 winform.add(
-btnAddEntry={cls="plus";text="新增词条";left=746;top=445;right=852;bottom=476;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-15;name='FontAwesome');padding={left=10}};iconText='\uF067';notify=1;textPadding={left=30};z=27};
-btnApplyTable={cls="plus";text="应用修改";left=746;top=407;right=963;bottom=438;align="left";bgcolor=11580047;dl=1;dr=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF00C';notify=1;textPadding={left=36};z=11};
-btnDeleteEntry={cls="plus";text="删除";left=859;top=445;right=963;bottom=476;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-15;name='FontAwesome');padding={left=10}};iconText='\uF1F8';notify=1;textPadding={left=30};z=28};
-btnExportFlypy={cls="plus";text="导出小鹤 txt";left=329;top=57;right=474;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C3';notify=1;textPadding={left=36};z=9};
-btnGenerateLex={cls="plus";text="生成 .lex";left=482;top=57;right=608;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C0';notify=1;textPadding={left=36};z=8};
-btnImportRoot={cls="plus";text="导入目录";left=682;top=14;right=811;bottom=47;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF07C';notify=1;textPadding={left=36};z=3};
-btnImportUser={cls="plus";text="导入用户词库";left=819;top=14;right=963;bottom=47;align="left";bgcolor=11580047;dl=1;dr=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF093';notify=1;textPadding={left=36};z=40};
-btnInstallLex={cls="plus";text="安装到系统码表";left=616;top=57;right=801;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF17A';notify=1;textPadding={left=36};z=7};
-btnLoadProject={cls="plus";text="加载项目";left=14;top=57;right=143;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF115';notify=1;textPadding={left=36};z=5};
-btnPreviewWubi={cls="plus";text="预览 Wubi 文本";left=809;top=57;right=963;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF002';notify=1;textPadding={left=36};z=6};
-btnResetQuery={cls="plus";text="重置";left=926;top=98;right=963;bottom=126;align="center";bgcolor=14935259;dl=1;dr=1;dt=1;font=LOGFONT(h=-14);notify=1;z=39};
-btnSaveProject={cls="plus";text="保存项目";left=151;top=57;right=320;bottom=90;align="left";bgcolor=11580047;dl=1;dt=1;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF0C7';notify=1;textPadding={left=36};z=10};
-btnMakePreferred={cls="plus";text="设为首选";left=746;top=338;right=852;bottom=366;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF005';notify=1;textPadding={left=30};z=41};
-btnMoveEntryDown={cls="plus";text="下移";left=859;top=371;right=963;bottom=399;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF063';notify=1;textPadding={left=30};z=44};
-btnMoveEntryTop={cls="plus";text="移到顶部";left=859;top=338;right=963;bottom=366;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF102';notify=1;textPadding={left=30};z=42};
-btnMoveEntryUp={cls="plus";text="上移";left=746;top=371;right=852;bottom=399;align="left";bgcolor=14935259;dl=1;dr=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF062';notify=1;textPadding={left=30};z=43};
-chkDeleted={cls="plus";text="删除/屏蔽主码";left=858;top=304;right=963;bottom=331;align="left";dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=24};z=26};
-chkDeletedOnly={cls="plus";text="仅删除";left=780;top=98;right=844;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=37};
-chkFixed={cls="plus";text="固顶";left=746;top=304;right=850;bottom=331;align="left";dl=1;dr=1;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=24};z=25};
-chkFixedOnly={cls="plus";text="仅固顶";left=714;top=98;right=774;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=36};
-chkFuzzy={cls="plus";text="前端模糊";left=626;top=98;right=708;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=35};
-chkShowAllResults={cls="plus";text="显示全部";left=850;top=98;right=920;bottom=126;align="left";dl=1;dt=1;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=38};
-cmbCategoryFilter={cls="combobox";left=426;top=98;right=520;bottom=126;dl=1;dt=1;edge=1;font=LOGFONT(h=-14);items={};mode="dropdownlist";z=33};
-cmbDuplicateFilter={cls="combobox";left=526;top=98;right=620;bottom=126;dl=1;dt=1;edge=1;font=LOGFONT(h=-14);items={};mode="dropdownlist";z=34};
-editCode={cls="edit";left=746;top=265;right=963;bottom=294;align="left";dl=1;dr=1;edge=1;font=LOGFONT(h=-15);z=22};
-editCodeFilter={cls="edit";left=282;top=98;right=340;bottom=126;align="left";dl=1;dt=1;edge=1;font=LOGFONT(h=-14);z=31};
-editRoot={cls="edit";left=119;top=16;right=674;bottom=45;align="left";dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);z=2};
-editSource={cls="edit";left=746;top=522;right=963;bottom=552;align="left";db=1;dl=1;dr=1;edge=1;font=LOGFONT(h=-14);readonly=1;z=23};
-editTable={cls="edit";left=282;top=132;right=963;bottom=554;db=1;dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);hide=1;multiline=1;vscroll=1;z=1};
-editWordFilter={cls="edit";left=346;top=98;right=420;bottom=126;align="left";dl=1;dt=1;edge=1;font=LOGFONT(h=-14);z=32};
-editWord={cls="edit";left=746;top=193;right=963;bottom=222;align="left";dl=1;dr=1;edge=1;font=LOGFONT(h=-15);z=21};
-lbCode={cls="static";text="编码";left=746;top=242;right=963;bottom=261;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=19};
-lbEditor={cls="static";text="词条编辑";left=746;top=132;right=963;bottom=157;dl=1;dr=1;font=LOGFONT(h=-16);transparent=1;z=17};
-lbRoot={cls="static";text="小鹤根目录";left=14;top=22;right=112;bottom=43;dl=1;dt=1;font=LOGFONT(h=-15);transparent=1;z=12};
-lbSource={cls="static";text="来源";left=746;top=487;right=963;bottom=506;db=1;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=20};
-lbWord={cls="static";text="词条";left=746;top=170;right=963;bottom=189;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=18};
-listEntries={cls="vlistview";left=282;top=132;right=736;bottom=554;db=1;dl=1;dr=1;dt=1;edge=1;font=LOGFONT(h=-15);z=15};
-listbox={cls="listbox";left=14;top=132;right=274;bottom=554;db=1;dl=1;dt=1;edge=1;font=LOGFONT(h=-15);items={};vscroll=1;z=13};
-status={cls="static";text="准备就绪";left=14;top=565;right=963;bottom=592;color=3947580;db=1;dl=1;dr=1;font=LOGFONT(h=-14);transparent=1;z=14}
+btnAddEntry={cls="plus";text="新增词条";left=746;top=445;right=852;bottom=476;align="left";bgcolor=14935259;dl=0;dr=0;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-15;name='FontAwesome');padding={left=10}};iconText='\uF067';notify=1;textPadding={left=30};z=27};
+btnApplyTable={cls="plus";text="应用修改";left=746;top=407;right=963;bottom=438;align="left";bgcolor=11580047;dl=0;dr=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF00C';notify=1;textPadding={left=36};z=11};
+btnDeleteEntry={cls="plus";text="删除";left=859;top=445;right=963;bottom=476;align="left";bgcolor=14935259;dl=0;dr=0;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-15;name='FontAwesome');padding={left=10}};iconText='\uF1F8';notify=1;textPadding={left=30};z=28};
+btnExportFlypy={cls="plus";text="导出小鹤 txt";left=329;top=57;right=474;bottom=90;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C3';notify=1;textPadding={left=36};z=9};
+btnGenerateLex={cls="plus";text="生成 .lex";left=482;top=57;right=608;bottom=90;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF1C0';notify=1;textPadding={left=36};z=8};
+btnImportRoot={cls="plus";text="导入目录";left=682;top=14;right=811;bottom=47;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF07C';notify=1;textPadding={left=36};z=3};
+btnImportUser={cls="plus";text="导入用户词库";left=819;top=14;right=963;bottom=47;align="left";bgcolor=11580047;dl=0;dr=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF093';notify=1;textPadding={left=36};z=40};
+btnInstallLex={cls="plus";text="安装到系统码表";left=616;top=57;right=801;bottom=90;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF17A';notify=1;textPadding={left=36};z=7};
+btnLoadProject={cls="plus";text="加载项目";left=14;top=57;right=143;bottom=90;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF115';notify=1;textPadding={left=36};z=5};
+btnPreviewWubi={cls="plus";text="预览 Wubi 文本";left=809;top=57;right=963;bottom=90;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF002';notify=1;textPadding={left=36};z=6};
+btnResetQuery={cls="plus";text="重置";left=926;top=98;right=963;bottom=126;align="center";bgcolor=14935259;dl=0;dr=0;dt=0;font=LOGFONT(h=-14);notify=1;z=39};
+btnSaveProject={cls="plus";text="保存项目";left=151;top=57;right=320;bottom=90;align="left";bgcolor=11580047;dl=0;dt=0;font=LOGFONT(h=-16);iconStyle={align="left";font=LOGFONT(h=-16;name='FontAwesome');padding={left=13}};iconText='\uF0C7';notify=1;textPadding={left=36};z=10};
+btnMakePreferred={cls="plus";text="设为首选";left=746;top=338;right=852;bottom=366;align="left";bgcolor=14935259;dl=0;dr=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF005';notify=1;textPadding={left=30};z=41};
+btnMoveEntryDown={cls="plus";text="下移";left=859;top=371;right=963;bottom=399;align="left";bgcolor=14935259;dl=0;dr=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF063';notify=1;textPadding={left=30};z=44};
+btnMoveEntryTop={cls="plus";text="移到顶部";left=859;top=338;right=963;bottom=366;align="left";bgcolor=14935259;dl=0;dr=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF102';notify=1;textPadding={left=30};z=42};
+btnMoveEntryUp={cls="plus";text="上移";left=746;top=371;right=852;bottom=399;align="left";bgcolor=14935259;dl=0;dr=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome');padding={left=10}};iconText='\uF062';notify=1;textPadding={left=30};z=43};
+chkDeleted={cls="plus";text="删除/屏蔽主码";left=858;top=304;right=963;bottom=331;align="left";dl=0;dr=0;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=24};z=26};
+chkDeletedOnly={cls="plus";text="仅删除";left=780;top=98;right=844;bottom=126;align="left";dl=0;dt=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=37};
+chkFixed={cls="plus";text="固顶";left=746;top=304;right=850;bottom=331;align="left";dl=0;dr=0;font=LOGFONT(h=-15);iconStyle={align="left";font=LOGFONT(h=-14;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=24};z=25};
+chkFixedOnly={cls="plus";text="仅固顶";left=714;top=98;right=774;bottom=126;align="left";dl=0;dt=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=36};
+chkFuzzy={cls="plus";text="前端模糊";left=626;top=98;right=708;bottom=126;align="left";dl=0;dt=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=35};
+chkShowAllResults={cls="plus";text="显示全部";left=850;top=98;right=920;bottom=126;align="left";dl=0;dt=0;font=LOGFONT(h=-14);iconStyle={align="left";font=LOGFONT(h=-13;name='FontAwesome')};iconText='\uF0C8 ';notify=1;textPadding={left=21};z=38};
+cmbCategoryFilter={cls="combobox";left=426;top=98;right=520;bottom=126;dl=0;dt=0;edge=1;font=LOGFONT(h=-14);items={};mode="dropdownlist";z=33};
+cmbDuplicateFilter={cls="combobox";left=526;top=98;right=620;bottom=126;dl=0;dt=0;edge=1;font=LOGFONT(h=-14);items={};mode="dropdownlist";z=34};
+editCode={cls="edit";left=746;top=265;right=963;bottom=294;align="left";dl=0;dr=0;edge=1;font=LOGFONT(h=-15);z=22};
+editCodeFilter={cls="edit";left=282;top=98;right=340;bottom=126;align="left";dl=0;dt=0;edge=1;font=LOGFONT(h=-14);z=31};
+editRoot={cls="edit";left=119;top=16;right=674;bottom=45;align="left";dl=0;dr=0;dt=0;edge=1;font=LOGFONT(h=-15);z=2};
+editSource={cls="edit";left=746;top=522;right=963;bottom=552;align="left";db=0;dl=0;dr=0;edge=1;font=LOGFONT(h=-14);readonly=1;z=23};
+editTable={cls="edit";left=282;top=132;right=963;bottom=554;db=0;dl=0;dr=0;dt=0;edge=1;font=LOGFONT(h=-15);hide=1;multiline=1;vscroll=1;z=1};
+editWordFilter={cls="edit";left=346;top=98;right=420;bottom=126;align="left";dl=0;dt=0;edge=1;font=LOGFONT(h=-14);z=32};
+editWord={cls="edit";left=746;top=193;right=963;bottom=222;align="left";dl=0;dr=0;edge=1;font=LOGFONT(h=-15);z=21};
+lbCode={cls="static";text="编码";left=746;top=242;right=963;bottom=261;dl=0;dr=0;font=LOGFONT(h=-14);transparent=1;z=19};
+lbEditor={cls="static";text="词条编辑";left=746;top=132;right=963;bottom=157;dl=0;dr=0;font=LOGFONT(h=-16);transparent=1;z=17};
+lbRoot={cls="static";text="小鹤根目录";left=14;top=22;right=112;bottom=43;dl=0;dt=0;font=LOGFONT(h=-15);transparent=1;z=12};
+lbSource={cls="static";text="来源";left=746;top=487;right=963;bottom=506;db=0;dl=0;dr=0;font=LOGFONT(h=-14);transparent=1;z=20};
+lbWord={cls="static";text="词条";left=746;top=170;right=963;bottom=189;dl=0;dr=0;font=LOGFONT(h=-14);transparent=1;z=18};
+listEntries={cls="vlistview";left=282;top=132;right=736;bottom=554;db=0;dl=0;dr=0;dt=0;edge=1;font=LOGFONT(h=-15);z=15};
+listbox={cls="listbox";left=14;top=132;right=274;bottom=554;db=0;dl=0;dt=0;edge=1;font=LOGFONT(h=-15);items={};vscroll=1;z=13};
+status={cls="static";text="准备就绪";left=14;top=565;right=963;bottom=592;color=3947580;db=0;dl=0;dr=0;font=LOGFONT(h=-14);transparent=1;z=14}
 )
 /*}}*/
 
@@ -66,6 +66,7 @@ winform.editRoot.text = winform.project.root : ..io.appData("/aardio/std/wubi/xh
 winform.selectedRecordKey = null;
 DISPLAY_LIMIT = 2000;
 QUERY_DEBOUNCE_MS = 450;
+PREVIEW_LIMIT = 5000;
 DUPLICATE_MODE_BY_LABEL = {
 	["重码不限"] = "";
 	["所有重码"] = "all";
@@ -625,8 +626,12 @@ winform.listbox.wndproc = function(hwnd,message,wParam,lParam){
 }
 
 winform.listEntries.onSelChanged = function(selected,item,subItem,nmListView){
-	if(selected && item){
-		winform.loadRecordIntoEditor(winform.visibleRecords[item]);
+	var row = null;
+	if(type(selected) == type.number) row = selected;
+	elseif(type(item) == type.number) row = item;
+	if(!row || row < 1) row = winform.listEntries.selIndex;
+	if(row){
+		winform.loadRecordIntoEditor(winform.visibleRecords[row]);
 	}
 }
 
@@ -866,8 +871,13 @@ winform.showWubiPreview = function(text,kw){
 	winform.listEntries.count = 0;
 	winform.clearEditor();
 	var shown = 0;
+	var limited = false;
 	for line in ..string.lines(text){
 		if(#kw && !..string.startWith(line,kw)) continue;
+		if(shown >= PREVIEW_LIMIT){
+			limited = true;
+			break;
+		}
 		var parts = ..string.splitEx(line,"\t");
 		if(#parts < 2) continue;
 		shown++;
@@ -885,7 +895,8 @@ winform.showWubiPreview = function(text,kw){
 	winform.listEntries.count = shown;
 	winform.listEntries.setRedraw(true);
 	winform.listEntries.redraw();
-	winform.setStatus(#kw ? ("已按前缀预览：" + kw) : "已预览 Wubi 文本。");
+	var tail = limited ? string.format("（仅预览前 %d 行）",PREVIEW_LIMIT) : "";
+	winform.setStatus(#kw ? ("已按前缀预览：" + kw + tail) : ("已预览 Wubi 文本。" + tail));
 }
 
 winform.btnPreviewWubi.oncommand = function(id,event){

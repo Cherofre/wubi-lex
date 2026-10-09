@@ -1,6 +1,28 @@
 # Project Status
 
 ## Current Snapshot
+- Last Updated: 2026-10-09
+- Phase: Rust migration foundation and portable preview; full daily-use replacement incomplete
+- Superpowers Phase: implementation + contract verification
+- Branch: codex/xhyx-manager
+- Goal: Preserve all original WubiLex capabilities/resources and enhanced Flypy management in a Rust Windows desktop program
+- Current Focus: egui native preview, safe independent work copies, exact public lexicon round trips, compatibility ledger and portable package
+- Superpowers Spec: user migration scope; docs/migration/architecture.md
+- Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
+- Current Task: Complete missing original capabilities and real interaction acceptance before switching the default entry
+
+## Resume Here
+- Main repository is `wubi-lex-xhyx`; initial chat cwd `flypy-table-manager` is the read-only prototype/data source. Its existing untracked files were preserved.
+- Start with `docs/migration/features.md`, `verification.md`, `rust/README.md`. Rust and old Aardio sources coexist; main.aardio/default.aproj were not changed.
+- Rust 23 tests pass, clippy clean; old tests 25 pass / 1 skipped. Public 36 lexicons / 4,645,654 records round-trip with exact words/order/weights. Real Flypy 12 tables / 158,256 records compare to existing Python contracts; ymy/hhh anchors retained. Full project JSON export/import retains otherwise unrepresentable metadata.
+- Important correction: old 163,268 Wubi rows are text preview, not binary lex count. 87,958 unsupported long/special codes stay in project/text and excluded-report; binary lex has 75,310 records.
+- Native UI rendered and captured; click/close/scroll/file-dialog acceptance not complete because computer-use app-server cannot launch (os error 3). Do not infer UI acceptance from screenshots/state tests.
+- Portable release bundles only original public compressed lexicons/resources/licenses and empty workspace. See `rust/target/latest-package.txt` after packaging; dist/resource-cache/target remain ignored.
+- Packaged executable verified in disposable synthetic workspace: native 1400x850 render, lex/anchor export and project reopen passed. Final ZIP = WubiLex-Rust-0.1.0-preview-20261009-171857-ccfc155e.zip (56,386,959 bytes); 378 files match SHA manifest/archive, 36 real lexicons verified, packaged workspace remains empty. Evidence: docs/migration/package-validation.json. Full mouse interaction acceptance remains false.
+- Remaining: system installer preview/backup/rollback, short-phrase binary/arrays, TSF/input layouts/double-pinyin, tray/global hotkeys/settings, diagrams/animations/virtual keyboard/help, online updates, full legacy format matrix and UI acceptance.
+- Save validates all tables before writes and backs up unique files; per-file replacement is atomic, entire multi-file project crash transaction is still pending.
+
+## Historical Snapshot (2026-08-19)
 - Last Updated: 2026-08-19
 - Phase: Stability and performance optimization slice complete; repository initialized as takeover baseline
 - Superpowers Phase: executing-plans + TDD + verification

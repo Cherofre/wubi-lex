@@ -2,6 +2,31 @@
 
 ## Active Decisions
 - Status: active
+- Decision: Rust and original Aardio coexist until every retained feature and real UI acceptance passes; this delivery is a migration preview, not the complete daily-use replacement.
+- Reason: The user requires all original capabilities plus Flypy semantics, not a reduced rewrite. Source-based status is recorded in docs/migration/features.md.
+- Alternatives considered: Replace the entry after compilation; rejected because Windows/phrase/animation and interaction acceptance are still pending.
+- Consequences / follow-up: Do not remove original source, alter default.aproj/main.aardio, or silently hide missing capabilities; keep reasons and alternatives visible in the ledger.
+
+- Status: active
+- Decision: Use egui/eframe with native Rust core and virtual visible rows; no WebView frontend or IPC boundary.
+- Reason: Existing WubiLex UI is Aardio, with no reusable web frontend; format/ordering/Windows integration dominates retention cost. See docs/migration/architecture.md for Tauri comparison.
+- Alternatives considered: Tauri; would add frontend tooling and duplicate large-project state synchronization. Animations remain planned regardless of framework choice.
+- Consequences / follow-up: Cargo.lock pins dependencies; UI state and pure core are separately tested. Screenshot rendering does not establish complete interaction acceptance.
+
+- Status: active
+- Decision: Preserve raw baselines and write only independent workspace files, with validated bytes, unique backups, temporary writes and replacement; no development system lex replacement.
+- Reason: Existing user data and public candidate order/weights must survive imports, copies, edits, unsupported-format conversion and failures.
+- Alternatives considered: Editing source files/shared targets; rejected. CSV/JSON field loss and unsupported lex codes require refusal or explicit exclusion with a report.
+- Consequences / follow-up: Pure and mixed ordinary lex retain duplicates/weights; Flypy-only records use old anchor/merge contract. Full-project crash transaction and system installer still require implementation.
+
+- Status: active
+- Decision: Bundle actual public original lexicon files only after source/SHA/nonempty validation, using a packaging allowlist and an empty workspace.
+- Reason: A catalog entry is not a bundled resource. All 36 public versions were actually downloaded and validated; personal Flypy data is used read-only for regression, never shipped.
+- Alternatives considered: Network-only placeholders or copying AppData wholesale; rejected. Missing fonts/charts/frequency resources remain explicitly missing.
+- Consequences / follow-up: Retain repository/third-party license files and unresolved independent resource-license status. See resources.json baseline versus packaged resources/manifest.json current availability.
+
+## Earlier Active Decisions (apply to the retained Aardio baseline)
+- Status: active
 - Decision: WubiLex is the main implementation target; the Python `flypy-table-manager` remains a prototype/data source.
 - Reason: User explicitly chose the better-maintained route that preserves WubiLex 五笔设置、反查、托盘、系统码表安装、短语 and `.lex` capabilities.
 - Alternatives considered: Continue expanding the Python tool; rejected because it would duplicate high-risk WubiLex functionality.

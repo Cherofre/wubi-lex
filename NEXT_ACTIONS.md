@@ -1,6 +1,21 @@
 # Next Actions
 
 ## Now
+- [ ] Restore computer-use app-server and accept real Rust import/copy/edit/filter/reorder/save/reopen/close paths, file chooser, and large-list scrolling; keep screenshots and logic tests distinct.
+- [ ] Implement Microsoft phrase mschxudp v1/v2, special arrays and date variables against old source with binary/text differential fixtures.
+- [ ] Implement Windows installation plan, temporary-copy unique backups and rollback first; then TSF/input switching/double-pinyin, tray/global hotkey/settings with explicit permission boundary.
+- [ ] Map preserved spelling archive/resources to diagrams, stroke animation, virtual keyboard, root charts and help; inventory first-download resources and licenses.
+- [ ] Complete GUI online catalog/download/update and frequency-based fill, keeping downloaded baseline immutable and never silently replacing working tables.
+- [ ] Complete legacy text/GBK/YAML/INI/CSV/JSON losslessness matrix, missing category/sort filters, and cross-file crash recovery; rerun existing contracts and package privacy checks before calling it daily-ready.
+
+## Resume Context
+- Working repository `I:\AI\Vibe Coding\wubi-lex-xhyx`, branch `codex/xhyx-manager`; old source unchanged and no default switch.
+- Completed Rust core/native preview/resources/format basics/Flypy protection/public corpus verification; see `docs/migration/features.md` for exact statuses and alternatives.
+- Build/test/run/package commands are in `rust/README.md`. Original test skip and untracked user data/caches are preserved. No system install or remote push performed.
+- Rust strict ordinary lex and mixed-project export must retain duplicate words and explicit weights; Flypy-only export applies its existing anchor/dedup contract.
+- Public source hashes and original archive files are retained. Never package Python local-data, workspaces or AppData.
+
+## Archived Tasks (2026-08-19)
 - [x] Open/run `default.aproj` in aardio and smoke the visible `词库 -> 小鹤` tab, including virtual-list scrolling/selection with a large imported table.
   - [x] First launch check: the 小鹤 tab opens without a member/API error (vlistview is a custom-drawn control; `setColumns`/`count`/`selIndex`/`onGetDispItem` must all resolve at startup).
   - [x] Entry grid actually shows rows (序号/编码/词条/分类/原行/固顶/删除/来源文件), scrolls smoothly, and right-click/double-click on entries still work (`onRightClick`/`onDoubleClick`/`onSelChanged` event names must fire on vlistview).

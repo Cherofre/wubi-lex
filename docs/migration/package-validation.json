@@ -1,0 +1,20 @@
+{
+  "folder": "WubiLex-Rust-0.1.0-preview-20261009-171857-ccfc155e",
+  "archive": "WubiLex-Rust-0.1.0-preview-20261009-171857-ccfc155e.zip",
+  "archive_sha256": "e2748081421558c60d595f439a90d26df0d9875671058faed9ab30d7ca3881a4",
+  "bytes": 56386959,
+  "files": 378,
+  "lexicons": 36,
+  "records": 4645654,
+  "hashes_verified": true,
+  "archive_matches_folder": true,
+  "allowlist_only": true,
+  "workspace_empty": true,
+  "synthetic_cli_roundtrip": true,
+  "native_render_capture": true,
+  "screenshot_size": [
+    1400,
+    850
+  ],
+  "real_interaction_acceptance": false
+}

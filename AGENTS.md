@@ -21,3 +21,13 @@ Use Superpowers as the main build workflow for complex feature, fix, package, or
 When resuming work, run `scripts/check_ledger.py <repo-path>` if the Project Ledger Loop skill is available.
 
 Do not push to remote unless the user explicitly asks or project instructions require it.
+
+## Rust Migration (2026-10-09)
+
+- 默认中文沟通；在 Windows 以 UTF-8 读写中文文本，保留原始导入字节。
+- Rust 实现在 `rust/`，旧 Aardio 入口及源码是行为基准；验收完成前不移除旧版、不切换默认入口。
+- 功能与资源对照见 `docs/migration/features.md`、`resources.json`；分别记录实现、自动验证、真实 UI 验收，禁止将编译成功等同验收通过。
+- 小鹤 txt 保留 UTF-8 BOM、两行 config、Tab 正文及 #固/#删；长码/快符不能悄悄丢弃。
+- 输入源只读；编辑写入启动指定根目录中的独立 work 文件；禁止直接写 `.duodb`。
+- 发布只使用 `tools/package_rust.py` 的允许清单，不携带个人词库、配置、密钥。公共下载缓存与 dist 是忽略目录。
+- 开发验证不得替换本机系统词库；先实现安装预览、临时副本备份与回滚验证。

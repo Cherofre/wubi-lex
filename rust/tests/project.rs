@@ -1,0 +1,174 @@
+use std::fs;
+use wubilex_rust::{
+    flypy,
+    model::{Entry, Project, Table},
+    storage::Store,
+};
+#[test]
+fn old_project_import_keeps_order_markers_source_root_and_independent_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("old.json");
+    let bytes=br#"{"version":1,"root":"D:/source","tables":[{"alias":"old","category":"base","relativePath":"../../outside.txt","entries":[{"word":"one","code":"abcdef","fixed":"1","deleted":0,"sourceLine":20},{"word":"two","code":";","fixed":false,"deleted":true}]}]}"#;
+    fs::write(&input, bytes).unwrap();
+    let mut store = Store::open(&tmp.path().join("root")).unwrap();
+    store.import_aardio_project(&input).unwrap();
+    let t = &store.project.tables[0];
+    assert!(t.relative_path.starts_with("work/"));
+    assert_ne!(t.relative_path, "../../outside.txt");
+    assert_eq!(t.entries[0].code, "abcdef");
+    assert!(t.entries[0].fixed);
+    assert_eq!(t.entries[0].source_line, 20);
+    assert!(t.entries[1].deleted);
+    assert_eq!(store.project.source_root, "D:/source");
+    store.save().unwrap();
+    assert_eq!(fs::read(input).unwrap(), bytes);
+    assert_eq!(
+        Store::open(&store.root).unwrap().project.tables[0].entries[0].code,
+        "abcdef"
+    );
+}
+#[test]
+fn failed_batch_does_not_leave_untracked_pending_project_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let good = tmp.path().join("good.txt");
+    let bad = tmp.path().join("bad.txt");
+    let t = Table {
+        alias: "a".into(),
+        entries: vec![Entry::new("aa", "字")],
+        ..Default::default()
+    };
+    fs::write(&good, flypy::write(&t).unwrap()).unwrap();
+    fs::write(&bad, b"invalid").unwrap();
+    let mut store = Store::open(&tmp.path().join("root")).unwrap();
+    assert!(store.import_files(&[good, bad]).is_err());
+    assert!(store.project.tables.is_empty());
+    assert!(!store.root.join("project.json").exists());
+}
+#[test]
+fn ordinary_lex_project_preserves_duplicates_and_weights() {
+    let mut e = Entry::new("abcd", "one");
+    e.weight = Some(100);
+    let p = Project {
+        tables: vec![Table {
+            format: "lex".into(),
+            entries: vec![e.clone(), e.clone(), Entry::new("abce", "two")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(flypy::to_wubi(&p), p.tables[0].entries);
+}
+#[test]
+fn save_rejects_shared_targets_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut store = Store::open(tmp.path()).unwrap();
+    let t = Table {
+        alias: "a".into(),
+        relative_path: "work/a.txt".into(),
+        format: "flypy".into(),
+        entries: vec![],
+        ..Default::default()
+    };
+    store.project.tables = vec![t.clone(), t];
+    assert!(store.save().is_err());
+    assert!(!tmp.path().join("work/a.txt").exists());
+}
+
+#[test]
+fn complete_project_export_reimports_without_weight_or_marker_loss() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut entry = Entry::new("ab", "原始候选");
+    entry.id = 20;
+    entry.weight = Some(0);
+    entry.deleted = true;
+    entry.source_line = 42;
+    let t = Table {
+        format: "lex".into(),
+        entries: vec![entry.clone()],
+        ..Default::default()
+    };
+    let file = temp.path().join("export.json");
+    let snapshot = Project {
+        version: 1,
+        root: "D:/old-workspace".into(),
+        source_root: "D:/original-source".into(),
+        tables: vec![t],
+    };
+    fs::write(&file, serde_json::to_vec_pretty(&snapshot).unwrap()).unwrap();
+    let mut s = Store::open(&temp.path().join("workspace")).unwrap();
+    s.import_files(&[file]).unwrap();
+    assert_eq!(s.project.source_root, "D:/original-source");
+    let imported = &s.project.tables[0].entries[0];
+    assert_eq!(
+        (
+            &imported.code,
+            &imported.word,
+            imported.weight,
+            imported.deleted,
+            imported.source_line
+        ),
+        (
+            &entry.code,
+            &entry.word,
+            entry.weight,
+            entry.deleted,
+            entry.source_line
+        )
+    );
+    let mut long = Entry::new("abcdefghi", "完整长码");
+    long.fixed = true;
+    let table = Table {
+        format: "flypy".into(),
+        entries: vec![long.clone()],
+        ..Default::default()
+    };
+    let file = temp.path().join("flypy.json");
+    fs::write(
+        &file,
+        wubilex_rust::formats::write(&table, "project").unwrap(),
+    )
+    .unwrap();
+    s.import_files(&[file]).unwrap();
+    assert_eq!(s.project.tables[1].entries[0].code, long.code);
+    assert!(s.project.tables[1].entries[0].fixed);
+    s.save().unwrap();
+    assert_eq!(
+        Store::open(&s.root).unwrap().project.tables[0].entries[0].weight,
+        Some(0)
+    );
+}
+
+#[test]
+fn mixed_project_does_not_rewrite_existing_lex_candidates() {
+    let mut original = Entry::new("ymyy", "已有");
+    original.weight = Some(500);
+    let p = Project {
+        tables: vec![
+            Table {
+                format: "lex".into(),
+                entries: vec![original.clone(), original.clone()],
+                ..Default::default()
+            },
+            Table {
+                format: "flypy".into(),
+                alias: "首选字词".into(),
+                entries: vec![Entry::new("ymyy", "有没有"), Entry::new("ymyu", "又没用")],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let output = flypy::to_wubi(&p);
+    let preserved: Vec<_> = output.iter().filter(|e| e.word == "已有").collect();
+    assert_eq!(preserved, vec![&original, &original]);
+    assert!(output.iter().any(|e| e.code == "ymy" && e.word == "有没有"));
+    let bytes = wubilex_rust::lex::write(&output).unwrap();
+    assert_eq!(
+        wubilex_rust::lex::read(&bytes)
+            .unwrap()
+            .iter()
+            .filter(|e| e.word == "已有" && e.weight == Some(500))
+            .count(),
+        2
+    );
+}

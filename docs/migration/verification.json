@@ -1,0 +1,60 @@
+{
+  "synthetic": {
+    "tables": 2,
+    "entries": 6,
+    "excluded_from_lex": 0,
+    "exported_records": 7,
+    "source_unchanged": true,
+    "merge_stats": null,
+    "anchors": {
+      "ymy": [
+        "有没有"
+      ],
+      "hhh": [
+        "哈哈哈"
+      ]
+    }
+  },
+  "user_merge": {
+    "tables": 3,
+    "entries": 7,
+    "excluded_from_lex": 0,
+    "exported_records": 7,
+    "source_unchanged": true,
+    "merge_stats": {
+      "added": 1,
+      "updated": 0,
+      "deleted": 1,
+      "fixed": 1
+    },
+    "anchors": {
+      "ymy": [
+        "新词"
+      ],
+      "hhh": [
+        "哈哈哈"
+      ]
+    }
+  },
+  "real_flypy": {
+    "tables": 12,
+    "entries": 158256,
+    "excluded_from_lex": 87958,
+    "exported_records": 75310,
+    "source_unchanged": true,
+    "merge_stats": null,
+    "anchors": {
+      "ymy": [
+        "有没有"
+      ],
+      "hhh": [
+        "哈哈哈"
+      ]
+    }
+  },
+  "public_corpus": {
+    "lexicons": 36,
+    "records": 4645654,
+    "record_order_weight_roundtrip": true
+  }
+}

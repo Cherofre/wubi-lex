@@ -1,0 +1,182 @@
+[
+  {
+    "name": "微软五笔86( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "微软五笔86( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "QQ五笔86( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "QQ五笔86( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "极点五笔86( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "极点五笔86( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "五笔98( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "五笔98( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "QQ五笔98( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "昱琼词库98( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "海峰词库98( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "新世纪GBK( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "新世纪GBK( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "新世纪GB2312( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "新世纪GB2312( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "五笔092( 常规 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "五笔092( 超集 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "五笔092K",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "点儿091( 完整 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 构词表 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 6.6 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 5.0 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 小指 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 小泉 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 过客一剑 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 云在天外 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 超强 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 超集 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 繁体 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "郑码( 繁体超集 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "小鹤音形( 小词库 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "小鹤音形( 大词库 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "小鹤音形( 单字 )",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "表形码威版",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "表形码 Win95 版",
+    "returncode": 0,
+    "error": ""
+  },
+  {
+    "name": "表形码老夫子版",
+    "returncode": 0,
+    "error": ""
+  }
+]

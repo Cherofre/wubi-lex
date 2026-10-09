@@ -5,3 +5,8 @@
 dist/
 .build/default.init.aardio
 .build/mp.lock
+rust/target/
+rust/workspace/
+rust/resource-cache/
+tests/__pycache__/
+tools/__pycache__/

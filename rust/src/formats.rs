@@ -124,11 +124,14 @@ fn parse_rows(rows: Vec<Vec<String>>) -> Result<Vec<Entry>> {
     Ok(out)
 }
 pub fn read(bytes: &[u8], name: &str) -> Result<Table> {
+    read_encoded(bytes, name, false)
+}
+pub fn read_encoded(bytes: &[u8], name: &str, gbk: bool) -> Result<Table> {
     let lower = name.to_lowercase();
     if lower.ends_with(".lzma") {
         let mut unpacked = Vec::new();
         lzma_rs::lzma_decompress(&mut Cursor::new(bytes), &mut unpacked)?;
-        return read(&unpacked, &name[..name.len() - 5]);
+        return read_encoded(&unpacked, &name[..name.len() - 5], gbk);
     }
     let mut t = Table {
         alias: name.rsplit(['/', '\\']).next().unwrap_or(name).into(),
@@ -140,7 +143,15 @@ pub fn read(bytes: &[u8], name: &str) -> Result<Table> {
         t.entries = lex::read(bytes)?;
         return Ok(t);
     }
-    let text = decode(bytes)?;
+    let text = if gbk
+        && !bytes.starts_with(&[0xef, 0xbb, 0xbf])
+        && !bytes.starts_with(&[0xff, 0xfe])
+        && !bytes.starts_with(&[0xfe, 0xff])
+    {
+        decode_gbk(bytes)?
+    } else {
+        decode(bytes)?
+    };
     if text.starts_with("---config@") {
         return flypy::parse(&text, name);
     }

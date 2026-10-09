@@ -235,6 +235,7 @@ fn ensure_user(project: &mut Project, incoming: &Table) -> usize {
         relative_path: format!("work/用户-{}.txt", uuid::Uuid::new_v4()),
         format: "flypy".into(),
         entries: vec![],
+        source_path: incoming.source_path.clone(),
     });
     project.tables.len() - 1
 }

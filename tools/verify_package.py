@@ -53,6 +53,7 @@ def verify(folder: Path, screenshot: Path) -> dict:
         source = work / 'source'
         source.mkdir()
         (source / 'synthetic.txt').write_text('---config@码表分类=主码\r\n---config@码表别名=首选字词\r\n有没有\tymyy\r\n有没有啊\tymyu\r\n哈哈哈\thhhx\r\n呵呵呵\thhhe\r\n', encoding='utf-8-sig', newline='')
+        (source / 'second.txt').write_text('---config@码表分类=辅码\r\n---config@码表别名=首选字词\r\n长码\tabcdef#固\r\n删除词\tzzzz#删\r\n',encoding='utf-8-sig',newline='')
         exe = folder / 'WubiLex-Rust.exe'
         root = work / 'workspace'
         def run(args: list[str]) -> str:
@@ -60,10 +61,26 @@ def verify(folder: Path, screenshot: Path) -> dict:
             assert result.returncode == 0, result.stderr
             return result.stdout
         run(['flypy-export', str(source), str(root)])
-        assert 'tables=1 entries=4' in run(['project-check', str(root)])
+        assert 'tables=2 entries=6' in run(['project-check', str(root)])
         output = parse_lex(root / 'exports/xhyx.lex')
         assert any(r.code == 'ymy' and r.word == '有没有' for r in output)
         assert any(r.code == 'hhh' and r.word == '哈哈哈' for r in output)
+        run(['deliver',str(root),'flypy-all','全部小鹤'])
+        exported=sorted((root/'exports/全部小鹤').glob('*.txt'))
+        assert len(exported)==2 and exported[0].name.lower()!=exported[1].name.lower()
+        assert sorted(p.read_bytes() for p in exported)==sorted(p.read_bytes() for p in source.glob('*.txt'))
+        mock=work/'read-only-system.lex';mock.write_bytes((root/'exports/xhyx.lex').read_bytes());original=mock.read_bytes()
+        plan=run(['install-preview',str(root),'--skip','--source',str(mock)]).strip()
+        report=run(['install-rehearse',str(root),plan]).strip()
+        result=json.loads((root/report).read_text(encoding='utf-8'))
+        assert result['rollback_verified'] and result['real_targets_unchanged'] and not result['real_installation']
+        assert mock.read_bytes()==original
+        run(['flypy-export',str(source),str(root)])
+        snapshots=list((root/'backups').glob('*/project.json'));assert len(snapshots)==1
+        corrupt=b'{broken project';(root/'project.json').write_bytes(corrupt)
+        run(['recover',str(root),snapshots[0].relative_to(root).as_posix()])
+        assert 'tables=2 entries=6' in run(['project-check',str(root)])
+        assert any(p.read_bytes()==corrupt for p in (root/'backups').glob('*/project.json'))
         screenshot = screenshot.resolve()
         screenshot.parent.mkdir(parents=True, exist_ok=True)
         run(['--root', str(root), '--resources', str(folder / 'resources'), '--capture', str(screenshot)])
@@ -80,7 +97,7 @@ def verify(folder: Path, screenshot: Path) -> dict:
     return dict(folder=folder.name, archive=archive.name, archive_sha256=sha(archive.read_bytes()),
                 bytes=archive.stat().st_size, files=len(files), lexicons=len(resources), records=total,
                 hashes_verified=True, archive_matches_folder=True, allowlist_only=True, workspace_empty=True,
-                synthetic_cli_roundtrip=True, native_render_capture=True, screenshot_size=[width, height],
+                synthetic_cli_roundtrip=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
                 real_interaction_acceptance=False)
 
 

@@ -2,6 +2,19 @@
 
 ## Active Decisions
 - Status: active
+- Decision: Execute the approved second-pass work in the existing branch; implement transactional project saves, reversible marker batches/patch history, independent multi-table exports and read-only installation plans with workspace-only rehearsal.
+- Reason: User selected priorities 1 and 3 and approved “先做这些”; original requirements prohibit host system lex replacement during development and require failure recovery rather than compilation-only acceptance.
+- Alternatives considered: Whole-project copies for every edit, rewriting all weights, installing into real Windows during tests; rejected because they risk performance, unrelated data changes or the host baseline.
+- Consequences / follow-up: No new dependencies, no default-entry change or personal-resource packaging. Ordinary lex uses full code, Flypy keeps old prefix/anchors. Commit point is journal checksum marker; incomplete transactions restart rollback while external conflicts preserve the scene. Real installer/short phrases/full UI stay explicitly pending. Retain logs/stages until safe cleanup is designed. OS file locks serialize writes and keep startup recovery/read under the same lock; Rust minimum increases to 1.89 for the standard-library primitive, without adding dependencies.
+
+
+- Status: active
+- Decision: Prioritize both Flypy editing/export/system-use workflow and lexicon-management/editor interaction for the next migration slices; keep all other original features in scope.
+- Reason: In the second-pass assessment the user explicitly selected options 1 and 3. Static review exposed ordinary lex reorder side effects, so candidate/weight correctness precedes additional UI features.
+- Alternatives considered: Prioritize original reverse/phrase/input switching first; remains scheduled, but is not the user's next-round priority.
+- Consequences / follow-up: Proposed details and acceptance are in docs/migration/features.md final section. User subsequently said “ok，先做这些吧”, authorizing reversible implementation. Priorities 1–4 now have core/UI wiring and scoped automatic verification; true system install/full UI and remaining old functions are still pending.
+
+- Status: active
 - Decision: Rust and original Aardio coexist until every retained feature and real UI acceptance passes; this delivery is a migration preview, not the complete daily-use replacement.
 - Reason: The user requires all original capabilities plus Flypy semantics, not a reduced rewrite. Source-based status is recorded in docs/migration/features.md.
 - Alternatives considered: Replace the entry after compilation; rejected because Windows/phrase/animation and interaction acceptance are still pending.
@@ -17,7 +30,7 @@
 - Decision: Preserve raw baselines and write only independent workspace files, with validated bytes, unique backups, temporary writes and replacement; no development system lex replacement.
 - Reason: Existing user data and public candidate order/weights must survive imports, copies, edits, unsupported-format conversion and failures.
 - Alternatives considered: Editing source files/shared targets; rejected. CSV/JSON field loss and unsupported lex codes require refusal or explicit exclusion with a report.
-- Consequences / follow-up: Pure and mixed ordinary lex retain duplicates/weights; Flypy-only records use old anchor/merge contract. Full-project crash transaction and system installer still require implementation.
+- Consequences / follow-up: Pure and mixed ordinary lex retain duplicates/weights; Flypy-only records use old anchor/merge contract. Full-project crash recovery is now implemented and fault-tested; true system installer remains pending.
 
 - Status: active
 - Decision: Bundle actual public original lexicon files only after source/SHA/nonempty validation, using a packaging allowlist and an empty workspace.

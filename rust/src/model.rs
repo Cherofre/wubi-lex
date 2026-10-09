@@ -27,6 +27,8 @@ pub struct Table {
     pub alias: String,
     pub category: String,
     pub relative_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source_path: String,
     pub entries: Vec<Entry>,
     pub format: String,
 }

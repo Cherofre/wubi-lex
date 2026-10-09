@@ -1,0 +1,201 @@
+use anyhow::{Result, ensure};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+};
+use wubilex_rust::{delivery, flypy, formats, installation, lex, storage::Store};
+pub enum Job {
+    Import(Vec<PathBuf>, bool),
+    Directory(PathBuf),
+    Merge(PathBuf, bool),
+    Copy(usize),
+    Save,
+    Reload,
+    Restore(PathBuf, String),
+    Export(Option<usize>, String, String, bool),
+    Preview(Option<usize>),
+    Installation(Option<usize>, bool),
+    Rehearse(String),
+    BackupPreview(String),
+}
+pub enum Outcome {
+    Changed(String),
+    Saved(usize),
+    Reloaded,
+    BackupPreview(wubilex_rust::storage::BackupPreview),
+    Exported(String),
+    Preview(delivery::Preview),
+    Installation(String, installation::Plan),
+}
+pub struct Finished {
+    pub store: Option<Store>,
+    pub result: Result<Outcome>,
+}
+pub struct Worker {
+    pub receiver: mpsc::Receiver<Finished>,
+    pub cancel: Arc<AtomicBool>,
+    pub progress: Arc<Mutex<String>>,
+}
+pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::Context) -> Worker {
+    let (tx, receiver) = mpsc::channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let progress = Arc::new(Mutex::new("准备作业".into()));
+    let stop = cancel.clone();
+    let status = progress.clone();
+    std::thread::spawn(move || {
+        let mut store = store;
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Outcome> {
+                ensure!(!stop.load(Ordering::Relaxed), "已取消");
+                if let Job::Restore(path, b) = &job
+                    && store.is_none()
+                {
+                    store = Some(Store::recover_snapshot(path, b)?);
+                    return Ok(Outcome::Reloaded);
+                }
+                if matches!(job, Job::Reload) {
+                    *status.lock().unwrap() = "打开项目与检查恢复日志".into();
+                    store = Some(Store::open(&root)?);
+                    return Ok(Outcome::Reloaded);
+                }
+                if let Job::BackupPreview(path) = &job {
+                    return Ok(Outcome::BackupPreview(Store::inspect_backup(&root, path)?));
+                }
+                let s = store
+                    .as_mut()
+                    .ok_or_else(|| anyhow::anyhow!("项目无法打开；请选择完整快照恢复"))?;
+                match job {
+                    Job::BackupPreview(_) => unreachable!(),
+                    Job::Import(paths, gbk) => {
+                        let before = s.project.clone();
+                        let result = (|| -> Result<()> {
+                            for (i, p) in paths.iter().enumerate() {
+                                ensure!(!stop.load(Ordering::Relaxed), "已取消导入，项目保持原样");
+                                *status.lock().unwrap() = format!("导入 {}/{}", i + 1, paths.len());
+                                let raw = std::fs::read(p)?;
+                                let is_project = formats::decode(&raw)
+                                    .ok()
+                                    .and_then(|s| {
+                                        serde_json::from_str::<serde_json::Value>(&s).ok()
+                                    })
+                                    .is_some_and(|v| v.is_object() && v.get("tables").is_some());
+                                if is_project {
+                                    s.import_aardio_project(p)?;
+                                } else {
+                                    s.import_file_encoded(p, gbk)?;
+                                }
+                            }
+                            ensure!(!stop.load(Ordering::Relaxed), "已取消导入，项目保持原样");
+                            Ok(())
+                        })();
+                        if let Err(e) = result {
+                            s.project = before;
+                            return Err(e);
+                        }
+                        Ok(Outcome::Changed(format!(
+                            "已导入 {} 张独立工作表",
+                            s.project.tables.len() - before.tables.len()
+                        )))
+                    }
+                    Job::Directory(p) => {
+                        *status.lock().unwrap() = "读取小鹤项目".into();
+                        let before = s.project.clone();
+                        let n = s.import_directory(&p)?;
+                        if stop.load(Ordering::Relaxed) {
+                            s.project = before;
+                            anyhow::bail!("已取消导入");
+                        }
+                        Ok(Outcome::Changed(format!("已导入 {n} 张小鹤表")))
+                    }
+                    Job::Merge(p, gbk) => {
+                        *status.lock().unwrap() = "合并用户标记与候选".into();
+                        let mut table =
+                            formats::read_encoded(&std::fs::read(&p)?, &p.to_string_lossy(), gbk)?;
+                        table.source_path = p.to_string_lossy().into_owned();
+                        ensure!(table.format == "flypy", "请选择小鹤用户表");
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消");
+                        let st = flypy::merge_user(&mut s.project, &table)?;
+                        Ok(Outcome::Changed(format!(
+                            "新增 {} / 更新 {} / 删除 {} / 固顶 {}",
+                            st.added, st.updated, st.deleted, st.fixed
+                        )))
+                    }
+                    Job::Copy(i) => {
+                        s.copy_table(i)?;
+                        Ok(Outcome::Changed("副本已创建，写入目标独立".into()))
+                    }
+                    Job::Save => {
+                        *status.lock().unwrap() = "验证、备份并提交项目；提交阶段不强行中断".into();
+                        Ok(Outcome::Saved(s.save()?.len()))
+                    }
+                    Job::Reload => {
+                        *status.lock().unwrap() = "打开项目与检查恢复日志".into();
+                        store = Some(Store::open(&root)?);
+                        Ok(Outcome::Reloaded)
+                    }
+                    Job::Restore(_, b) => {
+                        *status.lock().unwrap() = "恢复前备份并验证快照".into();
+                        s.restore(&b)?;
+                        Ok(Outcome::Reloaded)
+                    }
+                    Job::Export(selected, format, name, skip) => {
+                        *status.lock().unwrap() = "准备全部导出与字段校验".into();
+                        let files = delivery::prepare(&s.project, selected, &format, &name, skip)?;
+                        let n = files.len();
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消导出");
+                        *status.lock().unwrap() = "备份并提交导出".into();
+                        s.export_batch(files, "导出码表")?;
+                        Ok(Outcome::Exported(format!(
+                            "已导出 {n} 个文件到 exports/{name}"
+                        )))
+                    }
+                    Job::Preview(selected) => {
+                        *status.lock().unwrap() = "生成实际 lex 候选与权重预览".into();
+                        let p = delivery::preview(&s.project, selected)?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
+                        Ok(Outcome::Preview(p))
+                    }
+                    Job::Installation(selected, skip) => {
+                        *status.lock().unwrap() = "只读探测系统码表与准备备份".into();
+                        let p = delivery::preview(&s.project, selected)?;
+                        ensure!(
+                            p.excluded.is_empty() || skip,
+                            "存在 {} 条不支持编码；请先预览并明确排除",
+                            p.excluded.len()
+                        );
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消");
+                        let bytes = lex::write(&p.entries)?;
+                        let (path, plan) =
+                            installation::prepare(s, &bytes, &installation::windows_targets())?;
+                        if !p.excluded.is_empty() {
+                            s.export_batch(
+                                vec![(
+                                    format!("installation-sandbox/{}/incompatible.json", plan.id),
+                                    serde_json::to_vec_pretty(&p.excluded)?,
+                                )],
+                                "安装预览不兼容项报告",
+                            )?;
+                        }
+                        Ok(Outcome::Installation(path, plan))
+                    }
+                    Job::Rehearse(p) => {
+                        *status.lock().unwrap() = "仅演练副本应用、备份与回滚".into();
+                        let report = installation::exercise(s, &p)?;
+                        Ok(Outcome::Exported(format!("演练已通过，报告：{report}")))
+                    }
+                }
+            }))
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("后台任务异常；保留当前数据和恢复日志")));
+        let _ = tx.send(Finished { store, result });
+        ctx.request_repaint();
+    });
+    Worker {
+        receiver,
+        cancel,
+        progress,
+    }
+}

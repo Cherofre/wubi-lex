@@ -1,6 +1,11 @@
 pub mod algorithms;
+pub mod delivery;
 pub mod flypy;
 pub mod formats;
+pub mod history;
+pub mod installation;
 pub mod lex;
 pub mod model;
+pub mod operations;
 pub mod storage;
+mod transaction;

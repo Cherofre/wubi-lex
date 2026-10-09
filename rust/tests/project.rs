@@ -75,6 +75,49 @@ fn save_rejects_shared_targets_before_writing() {
 }
 
 #[test]
+fn corrupt_state_has_a_verified_snapshot_recovery_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source.txt");
+    let t = Table {
+        alias: "原表".into(),
+        format: "flypy".into(),
+        entries: vec![Entry::new("abcdef", "长码")],
+        ..Default::default()
+    };
+    let original = flypy::write(&t).unwrap();
+    fs::write(&source, &original).unwrap();
+    let mut s = Store::open(&tmp.path().join("workspace")).unwrap();
+    s.import_file(&source).unwrap();
+    s.save().unwrap();
+    s.project.tables[0].entries[0].word = "修改".into();
+    s.save().unwrap();
+    let backup = Store::backup_catalog(&s.root)
+        .unwrap()
+        .into_iter()
+        .find(|b| b.target == "project.json")
+        .unwrap();
+    assert!(backup.created_ms > 0);
+    let work = s.resolve(&s.project.tables[0].relative_path).unwrap();
+    fs::write(s.root.join("project.json"), b"corrupt-json").unwrap();
+    fs::write(&work, b"corrupt-work").unwrap();
+    assert!(Store::open(&s.root).is_err());
+    let restored = Store::recover_snapshot(&s.root, &backup.path).unwrap();
+    assert_eq!(restored.project.tables[0].entries[0].word, "长码");
+    assert_eq!(fs::read(source).unwrap(), original);
+    let backups = restored.backups().unwrap();
+    assert!(
+        backups
+            .iter()
+            .any(|b| fs::read(restored.resolve(b).unwrap()).unwrap() == b"corrupt-json")
+    );
+    assert!(
+        backups
+            .iter()
+            .any(|b| fs::read(restored.resolve(b).unwrap()).unwrap() == b"corrupt-work")
+    );
+}
+
+#[test]
 fn complete_project_export_reimports_without_weight_or_marker_loss() {
     let temp = tempfile::tempdir().unwrap();
     let mut entry = Entry::new("ab", "原始候选");
@@ -170,5 +213,40 @@ fn mixed_project_does_not_rewrite_existing_lex_candidates() {
             .filter(|e| e.word == "已有" && e.weight == Some(500))
             .count(),
         2
+    );
+}
+
+#[test]
+fn snapshot_preview_checks_checksum_before_restoring() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("input.txt");
+    std::fs::write(
+        &source,
+        "---config@码表分类=主码\n---config@码表别名=测试\n甲\taaaa\n",
+    )
+    .unwrap();
+    let root = temp.path().join("workspace");
+    let mut store = Store::open(&root).unwrap();
+    store.import_file(&source).unwrap();
+    store.save().unwrap();
+    store.project.tables[0].entries[0].word = "乙".into();
+    let backups = store.save().unwrap();
+    let backup = backups
+        .iter()
+        .find(|b| b.ends_with("/project.json"))
+        .unwrap();
+    let preview = Store::inspect_backup(&root, backup).unwrap();
+    assert!(preview.checksum_verified);
+    assert!(preview.restorable);
+    assert_eq!(preview.entries, 1);
+    let file = store.resolve(backup).unwrap();
+    let mut p: Project = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    p.tables[0].entries[0].word = "损坏但仍为有效格式".into();
+    std::fs::write(file, serde_json::to_vec(&p).unwrap()).unwrap();
+    assert!(Store::inspect_backup(&root, backup).is_err());
+    assert!(Store::recover_snapshot(&root, backup).is_err());
+    assert_eq!(
+        Store::open(&root).unwrap().project.tables[0].entries[0].word,
+        "乙"
     );
 }

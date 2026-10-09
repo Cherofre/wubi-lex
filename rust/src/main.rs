@@ -1,8 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod gui;
+mod jobs;
 use anyhow::{Context, Result};
 use std::{fs, path::PathBuf};
-use wubilex_rust::{flypy, formats, lex, model::Project, storage::Store};
+use wubilex_rust::{delivery, flypy, formats, installation, lex, model::Project, storage::Store};
 fn main() {
     if let Err(err) = run() {
         eprintln!("{err:#}");
@@ -73,6 +74,58 @@ fn run() -> Result<()> {
                     .sum::<usize>()
             );
         }
+        Some("deliver") => {
+            anyhow::ensure!(args.len() >= 4, "deliver <root> <format> <name> [--skip]");
+            let mut store = Store::open(&PathBuf::from(&args[1]))?;
+            let files = delivery::prepare(
+                &store.project,
+                None,
+                &args[2],
+                &args[3],
+                args.iter().any(|a| a == "--skip"),
+            )?;
+            let n = files.len();
+            store.export_batch(files, "命令行批量导出")?;
+            println!("files={n}");
+        }
+        Some("recover") => {
+            anyhow::ensure!(args.len() == 3, "recover <root> <backups/id/project.json>");
+            let store = Store::recover_snapshot(&PathBuf::from(&args[1]), &args[2])?;
+            println!("tables={}", store.project.tables.len());
+        }
+        Some("install-preview") => {
+            let mut store = Store::open(&PathBuf::from(
+                args.get(1)
+                    .context("install-preview <root> [--skip] [--source <lex>]")?,
+            ))?;
+            let preview = delivery::preview(&store.project, None)?;
+            anyhow::ensure!(
+                preview.excluded.is_empty() || args.iter().any(|a| a == "--skip"),
+                "不兼容编码必须显式排除"
+            );
+            let sources = if let Some(i) = args.iter().position(|a| a == "--source") {
+                vec![PathBuf::from(args.get(i + 1).context("缺少只读目标")?)]
+            } else {
+                installation::windows_targets()
+            };
+            let (path, plan) =
+                installation::prepare(&mut store, &lex::write(&preview.entries)?, &sources)?;
+            if !preview.excluded.is_empty() {
+                store.export_batch(
+                    vec![(
+                        format!("installation-sandbox/{}/incompatible.json", plan.id),
+                        serde_json::to_vec_pretty(&preview.excluded)?,
+                    )],
+                    "安装预览排除项",
+                )?;
+            }
+            println!("{path}");
+        }
+        Some("install-rehearse") => {
+            anyhow::ensure!(args.len() == 3, "install-rehearse <root> <plan-path>");
+            let mut store = Store::open(&PathBuf::from(&args[1]))?;
+            println!("{}", installation::exercise(&mut store, &args[2])?);
+        }
         Some("project-check") => {
             let p = Store::open(&PathBuf::from(args.get(1).context("project-check <root>")?))?;
             println!(
@@ -86,7 +139,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip]\ninstall-rehearse <root> <plan-path>"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

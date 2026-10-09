@@ -17,7 +17,149 @@ pub struct Store {
     pub project: Project,
     hashes: HashMap<String, String>,
 }
+#[derive(Clone)]
+pub struct BackupInfo {
+    pub path: String,
+    pub created_ms: u128,
+    pub reason: String,
+    pub target: String,
+}
+#[derive(Clone)]
+pub struct BackupPreview {
+    pub target: String,
+    pub tables: usize,
+    pub entries: usize,
+    pub checksum_verified: bool,
+    pub restorable: bool,
+}
 impl Store {
+    fn read_backup(&self, path: &str) -> Result<(Vec<u8>, bool)> {
+        let parts: Vec<_> = path.split('/').collect();
+        ensure!(
+            parts.len() >= 3 && parts[0] == "backups" && Uuid::parse_str(parts[1]).is_ok(),
+            "备份路径无效"
+        );
+        let bytes = fs::read(self.resolve(path)?)?;
+        let metadata = self.resolve(&format!("backups/{}/metadata.json", parts[1]))?;
+        let mut verified = false;
+        if metadata.exists() {
+            let v: serde_json::Value = serde_json::from_slice(&fs::read(metadata)?)?;
+            if let Some(expected) = v["sha256"][parts[2..].join("/")].as_str() {
+                ensure!(hash(&bytes) == expected, "备份校验值不一致，拒绝恢复");
+                verified = true;
+            }
+        }
+        Ok((bytes, verified))
+    }
+    pub fn inspect_backup(root: &Path, path: &str) -> Result<BackupPreview> {
+        let store = Self::recovery_shell(root)?;
+        let (bytes, checksum_verified) = store.read_backup(path)?;
+        let target = path.split('/').skip(2).collect::<Vec<_>>().join("/");
+        let (tables, entries, restorable) = if target == "project.json" {
+            let p: Project = serde_json::from_slice(&bytes)?;
+            ensure!(p.version == 1, "快照版本不支持");
+            for t in &p.tables {
+                ensure!(t.relative_path.starts_with("work/"), "快照路径无效");
+                store.resolve(&t.relative_path)?;
+                formats::write(t, &t.format)?;
+            }
+            (
+                p.tables.len(),
+                p.tables.iter().map(|t| t.entries.len()).sum(),
+                true,
+            )
+        } else if target.starts_with("work/") {
+            let t = formats::read(&bytes, &target)?;
+            (1, t.entries.len(), true)
+        } else {
+            (0, 0, false)
+        };
+        Ok(BackupPreview {
+            target,
+            tables,
+            entries,
+            checksum_verified,
+            restorable,
+        })
+    }
+
+    fn recovery_shell(root: &Path) -> Result<Self> {
+        fs::create_dir_all(root)?;
+        ensure!(
+            !fs::symlink_metadata(root)?.file_type().is_symlink(),
+            "根目录不能是链接"
+        );
+        let root = root.canonicalize()?;
+        Ok(Self {
+            project: Project {
+                version: 1,
+                root: root.to_string_lossy().into(),
+                ..Default::default()
+            },
+            root,
+            hashes: HashMap::new(),
+        })
+    }
+    pub fn backup_catalog(root: &Path) -> Result<Vec<BackupInfo>> {
+        let store = Self::recovery_shell(root)?;
+        let mut out = Vec::new();
+        let mut metadata = HashMap::new();
+        for path in store.backups()? {
+            let parts: Vec<_> = path.split('/').collect();
+            if parts.len() < 3 {
+                continue;
+            }
+            let key = parts[1].to_string();
+            let v = metadata.entry(key.clone()).or_insert_with(|| {
+                store
+                    .resolve(&format!("backups/{key}/metadata.json"))
+                    .ok()
+                    .and_then(|p| fs::read(p).ok())
+                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                    .unwrap_or_default()
+            });
+            out.push(BackupInfo {
+                target: parts[2..].join("/"),
+                created_ms: v["created_ms"].as_u64().unwrap_or(0) as u128,
+                reason: v["reason"].as_str().unwrap_or("早期备份").into(),
+                path,
+            });
+        }
+        out.sort_by(|a, b| b.created_ms.cmp(&a.created_ms).then(a.path.cmp(&b.path)));
+        Ok(out)
+    }
+    pub fn recover_snapshot(root: &Path, backup: &str) -> Result<Self> {
+        let mut store = Self::recovery_shell(root)?;
+        let recovery_guard = crate::transaction::recover(&store)?;
+        let parts: Vec<_> = backup.split('/').collect();
+        ensure!(
+            parts.len() == 3
+                && parts[0] == "backups"
+                && uuid::Uuid::parse_str(parts[1]).is_ok()
+                && parts[2] == "project.json",
+            "启动恢复请选择完整项目快照"
+        );
+        let (bytes, _) = store.read_backup(backup)?;
+        let project: Project = serde_json::from_slice(&bytes)?;
+        ensure!(project.version == 1, "快照版本不支持");
+        store.project = project;
+        store.project.root = store.root.to_string_lossy().into();
+        for name in store
+            .project
+            .tables
+            .iter()
+            .map(|t| &t.relative_path)
+            .chain(std::iter::once(&"project.json".to_string()))
+        {
+            let p = store.resolve(name)?;
+            if p.exists() {
+                store.hashes.insert(name.clone(), hash(&fs::read(p)?));
+            }
+        }
+        drop(recovery_guard);
+        store.save()?; // Existing corrupt bytes receive verified unique backups too.
+        Self::open(&store.root)
+    }
     pub fn open(root: &Path) -> Result<Self> {
         fs::create_dir_all(root)?;
         ensure!(
@@ -35,6 +177,7 @@ impl Store {
             },
             hashes: HashMap::new(),
         };
+        let _read_guard = crate::transaction::recover(&store)?;
         let state = store.resolve("project.json")?;
         if state.exists() {
             let bytes = fs::read(&state)?;
@@ -96,68 +239,14 @@ impl Store {
         }
         Ok(target)
     }
-    fn atomic(
-        &self,
-        relative: &str,
-        bytes: &[u8],
-        expected: Option<&str>,
-    ) -> Result<Option<String>> {
-        ensure!(!relative.starts_with("baselines/"), "原始基准只读");
-        let path = self.resolve(relative)?;
-        let parent = path.parent().unwrap();
-        fs::create_dir_all(parent)?;
-        self.resolve(relative)?;
-        let old = if path.exists() {
-            Some(fs::read(&path)?)
-        } else {
-            None
-        };
-        if let Some(expected) = expected {
-            ensure!(
-                old.as_ref().map(|b| hash(b)).as_deref() == Some(expected),
-                "文件被外部修改，保存已停止：{relative}"
-            );
-        } else {
-            ensure!(
-                old.is_none(),
-                "目标已经存在，拒绝无预期校验的覆盖：{relative}"
-            );
-        }
-        let backup = if let Some(ref old) = old {
-            let name = format!("backups/{}/{}", Uuid::new_v4(), relative);
-            let dest = self.resolve(&name)?;
-            fs::create_dir_all(dest.parent().unwrap())?;
-            let mut f = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&dest)?;
-            f.write_all(old)?;
-            f.sync_all()?;
-            ensure!(fs::read(&dest)? == *old, "备份校验失败");
-            Some(name)
-        } else {
-            None
-        };
-        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-        temp.write_all(bytes)?;
-        temp.as_file().sync_all()?;
-        ensure!(fs::read(temp.path())? == bytes, "临时文件校验失败");
-        // A second check catches external edits while writing the temporary file.
-        ensure!(
-            (if path.exists() {
-                Some(fs::read(&path)?)
-            } else {
-                None
-            }) == old,
-            "写入期间目标发生变化：{relative}"
-        );
-        temp.persist(&path).map_err(|e| e.error)?;
-        Ok(backup)
-    }
     pub fn import_file(&mut self, source: &Path) -> Result<usize> {
+        self.import_file_encoded(source, false)
+    }
+    pub fn import_file_encoded(&mut self, source: &Path, gbk: bool) -> Result<usize> {
         let bytes = fs::read(source)?;
         let name = source.file_name().context("文件名无效")?.to_string_lossy();
-        let mut table = formats::read(&bytes, &name)?;
+        let mut table = formats::read_encoded(&bytes, &name, gbk)?;
+        table.source_path = source.to_string_lossy().into();
         ensure!(
             !table.entries.is_empty(),
             "文件无有效词条；不会创建空词库占位"
@@ -305,6 +394,11 @@ impl Store {
                     if format == "lex" { "lex" } else { "txt" }
                 ),
                 format: format.into(),
+                source_path: row["sourcePath"]
+                    .as_str()
+                    .or_else(|| row["relativePath"].as_str())
+                    .unwrap_or("")
+                    .into(),
                 entries: vec![],
             };
             for item in row["entries"]
@@ -411,30 +505,59 @@ impl Store {
                 ensure!(!p.exists(), "未管理的同名文件已存在：{name}");
             }
         }
-        let mut backups = Vec::new();
+        if prepared
+            .iter()
+            .all(|(name, bytes)| self.hashes.get(name) == Some(&hash(bytes)))
+        {
+            return Ok(vec![]);
+        }
+        let tx =
+            crate::transaction::Transaction::prepare(self, &prepared, &self.hashes, "保存项目")?;
+        let backups = match tx.commit(self) {
+            Ok(backups) => backups,
+            Err(error) => {
+                if let Err(recovery) = tx.rollback(self) {
+                    anyhow::bail!("保存失败：{error:#}；恢复尚未完成：{recovery:#}");
+                }
+                return Err(error.context("保存失败，已回滚此次替换"));
+            }
+        };
         for (name, bytes) in prepared {
-            if self.hashes.get(&name) == Some(&hash(&bytes)) {
-                continue;
-            }
-            if let Some(b) =
-                self.atomic(&name, &bytes, self.hashes.get(&name).map(String::as_str))?
-            {
-                backups.push(b);
-            }
             self.hashes.insert(name, hash(&bytes));
         }
         Ok(backups)
     }
     pub fn export(&mut self, name: &str, bytes: &[u8]) -> Result<Option<String>> {
         ensure!(name.starts_with("exports/"), "导出必须在根目录 exports/ 内");
-        // Existing exports have a fresh expected hash, and still receive unique backups.
-        let path = self.resolve(name)?;
-        let expected = if path.exists() {
-            Some(hash(&fs::read(path)?))
-        } else {
-            None
-        };
-        self.atomic(name, bytes, expected.as_deref())
+        Ok(self
+            .export_batch(vec![(name.into(), bytes.to_vec())], "单文件导出")?
+            .into_iter()
+            .next())
+    }
+    pub fn export_batch(
+        &mut self,
+        files: Vec<(String, Vec<u8>)>,
+        reason: &str,
+    ) -> Result<Vec<String>> {
+        let mut expected = HashMap::new();
+        for (name, _) in &files {
+            ensure!(
+                name.starts_with("exports/") || name.starts_with("installation-sandbox/"),
+                "批量导出路径无效"
+            );
+            let p = self.resolve(name)?;
+            if p.exists() {
+                expected.insert(name.clone(), hash(&fs::read(p)?));
+            }
+        }
+        let tx = crate::transaction::Transaction::prepare(self, &files, &expected, reason)?;
+        match tx.commit(self) {
+            Ok(backups) => Ok(backups),
+            Err(error) => {
+                tx.rollback(self)?;
+                Err(error.context("导出失败，已回滚"))
+            }
+        }
     }
     pub fn backups(&self) -> Result<Vec<String>> {
         let dir = self.resolve("backups")?;
@@ -444,7 +567,7 @@ impl Store {
         let mut out = Vec::new();
         for e in walkdir::WalkDir::new(dir).follow_links(false) {
             let e = e?;
-            if e.file_type().is_file() {
+            if e.file_type().is_file() && e.file_name() != "metadata.json" {
                 out.push(
                     e.path()
                         .strip_prefix(&self.root)?
@@ -465,7 +588,7 @@ impl Store {
         let target = parts[2..].join("/");
         // Restore a complete project snapshot by loading its table contents into memory,
         // then normal save backs up the current project/work files. No blind file swap.
-        let bytes = fs::read(self.resolve(backup)?)?;
+        let (bytes, _) = self.read_backup(backup)?;
         let before = self.project.clone();
         if target == "project.json" {
             let p: Project = serde_json::from_slice(&bytes)?;
@@ -488,6 +611,7 @@ impl Store {
             recovered.alias = table.alias.clone();
             recovered.category = table.category.clone();
             recovered.relative_path = target.clone();
+            recovered.source_path = table.source_path.clone();
             *table = recovered;
             self.project.assign_ids();
         }

@@ -1,12 +1,15 @@
 # Next Actions
 
 ## Now
-- [ ] Restore computer-use app-server and accept real Rust import/copy/edit/filter/reorder/save/reopen/close paths, file chooser, and large-list scrolling; keep screenshots and logic tests distinct.
-- [ ] Implement Microsoft phrase mschxudp v1/v2, special arrays and date variables against old source with binary/text differential fixtures.
-- [ ] Implement Windows installation plan, temporary-copy unique backups and rollback first; then TSF/input switching/double-pinyin, tray/global hotkey/settings with explicit permission boundary.
-- [ ] Map preserved spelling archive/resources to diagrams, stroke animation, virtual keyboard, root charts and help; inventory first-download resources and licenses.
-- [ ] Complete GUI online catalog/download/update and frequency-based fill, keeping downloaded baseline immutable and never silently replacing working tables.
-- [ ] Complete legacy text/GBK/YAML/INI/CSV/JSON losslessness matrix, missing category/sort filters, and cross-file crash recovery; rerun existing contracts and package privacy checks before calling it daily-ready.
+- [ ] Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
+- [ ] Implement actual Windows installer with privilege boundary, short-phrase/keyboard-name compatibility and rollback; current UI supports only read-only preview and workspace-copy rehearsal. Development tests must keep host system lexicons intact.
+- [ ] Complete online browse/download/update, old cleanup/conversion/frequency/statistics and legacy format variants; explicit GBK import is now available. Keep every original feature and source in the matrix.
+- [ ] Implement original phrase binary/special arrays, diagrams/animations/keyboard/help, TSF/input layouts/double-pinyin, tray/hotkeys/settings; use old version for corresponding functions until accepted.
+- [ ] Design safe committed-stage/log retention cleanup without deleting backup history or any incomplete journal; current transactions retain staging bytes for audit.
+
+## Completed Slice (2026-10-09)
+- [x] User-approved management/export/recovery/installation-preview slice implemented and delivered as 0.2.0; 40 regular Rust tests plus explicit performance test, old 25 pass/1 skip, current corpus differential and packaged exe verification pass.
+- [x] Final archive WubiLex-Rust-0.2.0-preview-20261009-184944-8ffca060.zip verified; current path in rust/target/latest-package.txt. Originals/default entry/personal data preserved; no system lex replacement or remote push.
 
 ## Resume Context
 - Working repository `I:\AI\Vibe Coding\wubi-lex-xhyx`, branch `codex/xhyx-manager`; old source unchanged and no default switch.

@@ -1,17 +1,18 @@
 # Project Status
 
 ## Current Snapshot
-- Last Updated: 2026-10-09
-- Phase: Rust 0.2.0 second-pass implementation and packaging; full daily-use replacement incomplete
+- Last Updated: 2026-10-10
+- Phase: Rust 0.2.1 scoped candidate-priority UX; full daily-use replacement incomplete
 - Superpowers Phase: executing + contract/fault verification + portable packaging
 - Branch: codex/xhyx-manager
 - Goal: Preserve all original WubiLex capabilities/resources and enhanced Flypy management in a Rust Windows desktop program
-- Current Focus: User approved priorities 1 and 3; candidate/weight protection, management/editor, multi-table export, transaction recovery and installation preview/rehearsal implemented
+- Current Focus: User reports numeric weight editing is difficult; provide candidate rank/actions that isolate other codes/tables and automate lex group weights
 - Superpowers Spec: user migration scope; docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 0.2.0 delivered and automatically verified; collect user interaction feedback while remaining full-migration work stays scheduled
+- Current Task: 0.2.1 priority controls delivered; no-op/other-group isolation/save/reopen/undo and packaged exe verified; true mouse/system input acceptance remains pending
 
 ## Resume Here
+- 0.2.1: candidate priority buttons, ordinal placement and local group preview; raw weights advanced. Scoped slot rotation keeps other rows untouched; lex exact full code only, Flypy local three-code group, existing cross-table/anchor rules retained. Stable selection, undo and saving regression covered. Current 45 regular Rust tests pass; performance evidence remains the previous explicitly run measurement.
 - Main repository is `wubi-lex-xhyx`; initial chat cwd `flypy-table-manager` remains prototype/read-only personal data source. Its existing untracked files are preserved. Old Aardio/default.aproj/main.aardio unchanged; no remote push.
 - 0.2.0 implements ordinary lex full-code reorder without unrelated weight changes or boundary side effects; valid new-record modal and automatic/explicit weights; categories/duplicate/source/table properties; batch marker actions, bounded patch undo/redo; selection stays bound to file/entry.
 - Background import/copy/merge/save/export/preview/recovery/rehearsal with progress and safe-stage cancellation. Queries still use UI delayed refresh: 160,000 synthetic rows measured in release: prefix 7.971ms, duplicates 58.506ms. These are one machine measurement, not real scrolling acceptance.
@@ -20,10 +21,10 @@
 - Cross-file project/export transaction stages validated bytes and unique old backups before immutable journal; checksum marker commits. Restart rolls back unfinished journal only if target hashes match old/new. Faults after each of 3 replacements and external-conflict preservation tested. Logs/stages remain for diagnosis; no automated space cleanup yet.
 - Backup catalog shows age/reason/target plus background content preview and SHA-256 for new backups. Complete snapshot recovery works even if project.json is corrupt, preserves corrupt current bytes in a new backup; checksum corruption refuses recovery.
 - Installation preview reads Windows targets and writes only root/installation-sandbox. Candidate/original hashes, plan, unique backups, temporary-copy apply/rollback success and post-apply fault tested. No real host system lexicons written. Permissions, phrase migration and actual installer remain pending.
-- Rust 40 regular tests pass, 1 explicitly invoked release measurement passes; old tests 25 pass / 1 Aardio-runner skipped. Clippy clean. Current release corpus/package evidence is in docs/migration/verification.json and package-validation.json.
+- Rust 45 regular tests pass, 1 explicitly invoked release measurement passes; old tests 25 pass / 1 Aardio-runner skipped. Clippy clean. Current release corpus/package evidence is in docs/migration/verification.json and package-validation.json.
 - Resource corpus: 36 real public lexicons / 4,645,654 records; actual Flypy 12 tables / 158,256 records. 163,268 Wubi rows are text preview, binary 75,310 because 87,958 unsupported long/special rows remain in project/text/report. Anchors ymy/hhh kept.
 - Native UI rendering is captured; real click/close/scroll/file-dialog acceptance still blocked by computer-use app-server launch os error 3. State tests/screenshots cannot imply full acceptance.
-- Final verified ZIP: WubiLex-Rust-0.2.0-preview-20261009-184944-8ffca060.zip (56698535 bytes; 378 files; archive SHA-256 93f54052d9a0f3f559e373f0a32e4c92a81cb1573542f673bd96e187980e35e0). Packaged exe passed synthetic multi-table txt export, corrupt snapshot recovery, sandbox apply/rollback and 1400x850 native render; real interaction acceptance remains false.
+- Final verified ZIP: WubiLex-Rust-0.2.1-preview-20261010-095716-efb51a54.zip (56719319 bytes; 378 files; archive SHA-256 2723b38bb715282d1f4ed4a88b21e17bda4598cf1ac439b7f3f305fb80f1c790). Packaged exe tested exact lex group weights and Flypy anchor change with unrelated candidates/weights and original bytes preserved, save/reopen, batch export/recovery/sandbox rollback/public resource hashes and selected-priority native capture. Real interaction acceptance remains false.
 - Portable packaging only public originals/resources/licenses plus empty workspace. New folders never overwrite prior releases. Find current path in rust/target/latest-package.txt. Reuse your whole prior workspace with --root; never replace it with the new empty directory.
 - Remaining old capabilities: actual Windows install/TSF/IME/double-pinyin, phrases/arrays, tray/global hotkeys/settings, diagrams/animations/keyboard/help, network updates, cleanup/frequency/statistics, full legacy format variants and real UI acceptance. Retained in features.md.
 

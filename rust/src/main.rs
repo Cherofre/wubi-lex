@@ -88,6 +88,27 @@ fn run() -> Result<()> {
             store.export_batch(files, "命令行批量导出")?;
             println!("files={n}");
         }
+        Some("priority") => {
+            anyhow::ensure!(
+                args.len() == 5,
+                "priority <root> <table-work-path> <entry-id> <rank>"
+            );
+            let mut s = Store::open(&PathBuf::from(&args[1]))?;
+            let id = args[3].parse()?;
+            let rank: usize = args[4].parse()?;
+            anyhow::ensure!(rank >= 1, "候选名次从 1 开始");
+            let table = s
+                .project
+                .tables
+                .iter_mut()
+                .find(|t| t.relative_path == args[2])
+                .context("请选择当前项目工作表")?;
+            let changed = wubilex_rust::operations::set_priority(table, id, rank - 1)?;
+            if changed {
+                s.save()?;
+            }
+            println!("rank={rank} changed={changed}");
+        }
         Some("recover") => {
             anyhow::ensure!(args.len() == 3, "recover <root> <backups/id/project.json>");
             let store = Store::recover_snapshot(&PathBuf::from(&args[1]), &args[2])?;
@@ -165,7 +186,21 @@ fn run() -> Result<()> {
                 .and_then(|i| args.get(i + 1))
                 .map(PathBuf::from)
                 .unwrap_or(std::env::current_exe()?.parent().unwrap().join("resources"));
-            gui::launch(root, resources, capture).map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            gui::launch(
+                root,
+                resources,
+                capture,
+                args.iter()
+                    .position(|s| s == "--capture-select")
+                    .map(|i| {
+                        args.get(i + 1)
+                            .context("缺少截图选择身份")?
+                            .parse::<u64>()
+                            .map_err(anyhow::Error::from)
+                    })
+                    .transpose()?,
+            )
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
         }
     }
     Ok(())

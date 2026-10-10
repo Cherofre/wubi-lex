@@ -32,7 +32,7 @@ def package(skip_build: bool = False) -> Path:
         path = ROOT / 'rust/resource-cache' / item['relative_path']
         if not path.resolve().is_relative_to((ROOT / 'rust/resource-cache').resolve()) or item['source_url'] not in public_sources or digest(path) != item['sha256']:
             raise ValueError(f"Resource source/hash mismatch: {item['name']}")
-    name = 'WubiLex-Rust-0.2.0-preview-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
+    name = 'WubiLex-Rust-0.2.1-preview-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
     out = ROOT / 'dist' / name
     out.mkdir(parents=True, exist_ok=False)
     shutil.copy2(exe, out / exe.name)

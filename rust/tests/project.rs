@@ -1,4 +1,5 @@
 use std::fs;
+use wubilex_rust::lex;
 use wubilex_rust::{
     flypy,
     model::{Entry, Project, Table},
@@ -248,5 +249,68 @@ fn snapshot_preview_checks_checksum_before_restoring() {
     assert_eq!(
         Store::open(&root).unwrap().project.tables[0].entries[0].word,
         "乙"
+    );
+}
+
+#[test]
+fn priority_save_and_reopen_preserve_source_other_codes_and_other_tables() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("workspace");
+    let source = temp.path().join("original.lex");
+    let mut rows = vec![
+        Entry::new("aa", "甲"),
+        Entry::new("aa", "乙"),
+        Entry::new("ab", "无关"),
+        Entry::new("zz", "保留零"),
+    ];
+    for (e, w) in rows.iter_mut().zip([50, 900, 500, 0]) {
+        e.weight = Some(w);
+    }
+    let original = lex::write(&rows).unwrap();
+    std::fs::write(&source, &original).unwrap();
+    let mut s = Store::open(&root).unwrap();
+    s.import_file(&source).unwrap();
+    s.copy_table(0).unwrap();
+    s.save().unwrap();
+    let other = s.project.tables[1].clone();
+    let other_bytes = std::fs::read(s.resolve(&other.relative_path).unwrap()).unwrap();
+    let id = s.project.tables[0].entries[1].id;
+    wubilex_rust::operations::set_priority(&mut s.project.tables[0], id, 0).unwrap();
+    s.save().unwrap();
+    let reopen = Store::open(&root).unwrap();
+    assert_eq!(reopen.project.tables[1], other);
+    assert_eq!(
+        std::fs::read(reopen.resolve(&other.relative_path).unwrap()).unwrap(),
+        other_bytes
+    );
+    assert_eq!(std::fs::read(source).unwrap(), original);
+    let parsed = lex::read(
+        &std::fs::read(
+            reopen
+                .resolve(&reopen.project.tables[0].relative_path)
+                .unwrap(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        parsed
+            .iter()
+            .filter(|e| e.code == "aa")
+            .map(|e| (&*e.word, e.weight))
+            .collect::<Vec<_>>(),
+        [("乙", Some(0)), ("甲", Some(1))]
+    );
+    assert_eq!(
+        parsed
+            .iter()
+            .filter(|e| e.code != "aa")
+            .cloned()
+            .collect::<Vec<_>>(),
+        lex::read(&original)
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.code != "aa")
+            .collect::<Vec<_>>()
     );
 }

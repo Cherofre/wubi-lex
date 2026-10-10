@@ -69,6 +69,16 @@ def verify(folder: Path, screenshot: Path) -> dict:
         exported=sorted((root/'exports/全部小鹤').glob('*.txt'))
         assert len(exported)==2 and exported[0].name.lower()!=exported[1].name.lower()
         assert sorted(p.read_bytes() for p in exported)==sorted(p.read_bytes() for p in source.glob('*.txt'))
+        state=json.loads((root/'project.json').read_text(encoding='utf-8'))
+        table=next(t for t in state['tables'] if any(e['word']=='有没有啊' for e in t['entries']))
+        entry=next(e for e in table['entries'] if e['word']=='有没有啊')
+        before_source={p.name:p.read_bytes() for p in source.glob('*.txt')}
+        run(['priority',str(root),table['relativePath'],str(entry['id']),'1'])
+        run(['deliver',str(root),'lex','ranked.lex','--skip'])
+        ranked=parse_lex(root/'exports/ranked.lex')
+        assert any(r.code=='ymy' and r.word=='有没有啊' for r in ranked)
+        assert [(r.code,r.word,r.weight) for r in ranked if r.code.startswith('hhh')]==[(r.code,r.word,r.weight) for r in output if r.code.startswith('hhh')]
+        assert before_source=={p.name:p.read_bytes() for p in source.glob('*.txt')}
         mock=work/'read-only-system.lex';mock.write_bytes((root/'exports/xhyx.lex').read_bytes());original=mock.read_bytes()
         plan=run(['install-preview',str(root),'--skip','--source',str(mock)]).strip()
         report=run(['install-rehearse',str(root),plan]).strip()
@@ -76,14 +86,29 @@ def verify(folder: Path, screenshot: Path) -> dict:
         assert result['rollback_verified'] and result['real_targets_unchanged'] and not result['real_installation']
         assert mock.read_bytes()==original
         run(['flypy-export',str(source),str(root)])
-        snapshots=list((root/'backups').glob('*/project.json'));assert len(snapshots)==1
+        snapshots=sorted((root/'backups').glob('*/project.json'),key=lambda p:p.stat().st_mtime_ns);assert snapshots
         corrupt=b'{broken project';(root/'project.json').write_bytes(corrupt)
-        run(['recover',str(root),snapshots[0].relative_to(root).as_posix()])
+        run(['recover',str(root),snapshots[-1].relative_to(root).as_posix()])
         assert 'tables=2 entries=6' in run(['project-check',str(root)])
         assert any(p.read_bytes()==corrupt for p in (root/'backups').glob('*/project.json'))
+        ordinary=work/'ordinary';lex_source=work/'ordinary-source.csv'
+        lex_source.write_text('aa,甲,乙\nab,无关甲,无关乙\n',encoding='utf-8')
+        run(['convert',str(lex_source),str(ordinary),'source.lex','lex'])
+        original_lex=(ordinary/'exports/source.lex').read_bytes()
+        lex_file=ordinary/'work/ordinary.lex';lex_file.parent.mkdir();lex_file.write_bytes(original_lex)
+        baseline=parse_lex(lex_file)
+        rows=[dict(id=i+1,word=r.word,code=r.code,fixed=False,deleted=False,sourceLine=0,weight=r.weight) for i,r in enumerate(baseline)]
+        state=dict(version=1,root=str(ordinary),source_root='',tables=[dict(alias='合成五笔',category='',relativePath='work/ordinary.lex',sourcePath=str(lex_source),format='lex',entries=rows)])
+        (ordinary/'project.json').write_text(json.dumps(state,ensure_ascii=False),encoding='utf-8')
+        run(['priority',str(ordinary),'work/ordinary.lex','2','1'])
+        changed=parse_lex(lex_file)
+        assert [(r.word,r.weight) for r in changed if r.code=='aa']==[('乙',0),('甲',1)]
+        assert [(r.code,r.word,r.weight) for r in changed if r.code!='aa']==[(r.code,r.word,r.weight) for r in baseline if r.code!='aa']
+        assert (ordinary/'exports/source.lex').read_bytes()==original_lex
+        assert 'tables=1 entries=4' in run(['project-check',str(ordinary)])
         screenshot = screenshot.resolve()
         screenshot.parent.mkdir(parents=True, exist_ok=True)
-        run(['--root', str(root), '--resources', str(folder / 'resources'), '--capture', str(screenshot)])
+        run(['--root', str(root), '--resources', str(folder / 'resources'), '--capture', str(screenshot), '--capture-select',str(entry['id'])])
         pixels = screenshot.read_bytes()
         assert pixels.startswith(b'\x89PNG\r\n\x1a\n')
         width, height = struct.unpack('>II', pixels[16:24])
@@ -97,7 +122,7 @@ def verify(folder: Path, screenshot: Path) -> dict:
     return dict(folder=folder.name, archive=archive.name, archive_sha256=sha(archive.read_bytes()),
                 bytes=archive.stat().st_size, files=len(files), lexicons=len(resources), records=total,
                 hashes_verified=True, archive_matches_folder=True, allowlist_only=True, workspace_empty=True,
-                synthetic_cli_roundtrip=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
+                synthetic_cli_roundtrip=True, scoped_priority_and_unrelated_candidates=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
                 real_interaction_acceptance=False)
 
 

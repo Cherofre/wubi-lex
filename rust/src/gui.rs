@@ -38,6 +38,10 @@ struct App {
     selected_table: Option<usize>,
     selected: Option<u64>,
     selected_format: String,
+    priority_rows: Vec<(u64, String, String)>,
+    priority_rank: usize,
+    priority_current: usize,
+    priority_group: String,
     draft: Option<Entry>,
     original: Option<Entry>,
     dirty: bool,
@@ -95,6 +99,7 @@ impl App {
         root: PathBuf,
         resources: PathBuf,
         capture: Option<PathBuf>,
+        capture_selected: Option<u64>,
     ) -> Self {
         let mut fonts = egui::FontDefinitions::default();
         for name in ["C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/simhei.ttf"] {
@@ -127,7 +132,13 @@ impl App {
             s.text_styles
                 .insert(egui::TextStyle::Button, egui::FontId::proportional(16.));
         });
-        Self::load(root, resources, capture)
+        let mut app = Self::load(root, resources, capture);
+        if app.capture.is_some()
+            && let Some(id) = capture_selected
+        {
+            app.select(id);
+        }
+        app
     }
     fn load(root: PathBuf, resources: PathBuf, capture: Option<PathBuf>) -> Self {
         let (store, error) = match Store::open(&root) {
@@ -147,6 +158,10 @@ impl App {
             selected_table: None,
             selected: None,
             selected_format: String::new(),
+            priority_rows: vec![],
+            priority_rank: 1,
+            priority_current: 1,
+            priority_group: String::new(),
             draft: None,
             original: None,
             dirty: false,
@@ -288,6 +303,37 @@ impl App {
             .and_then(|t| t.entries.iter().find(|e| e.id == id))
             .cloned();
         self.draft = self.original.clone();
+        self.priority_rows = table
+            .and_then(|t| {
+                operations::candidate_indices(t, id).ok().map(|indices| {
+                    indices
+                        .into_iter()
+                        .map(|i| {
+                            let e = &t.entries[i];
+                            (e.id, e.word.clone(), e.code.clone())
+                        })
+                        .collect()
+                })
+            })
+            .unwrap_or_default();
+        self.priority_current = self
+            .priority_rows
+            .iter()
+            .position(|(i, _, _)| *i == id)
+            .map(|i| i + 1)
+            .unwrap_or(1);
+        self.priority_rank = self.priority_current;
+        self.priority_group = self
+            .original
+            .as_ref()
+            .map(|e| {
+                if self.selected_format == "lex" {
+                    e.code.clone()
+                } else {
+                    flypy::candidate_key(&e.code)
+                }
+            })
+            .unwrap_or_default();
     }
     fn apply(&mut self) -> Result<()> {
         let Some(e) = self.draft.clone() else {
@@ -314,7 +360,7 @@ impl App {
             after: Some(e.clone()),
         });
         table.entries[index] = e.clone();
-        self.original = Some(e);
+        self.select(e.id);
         self.dirty = true;
         self.refresh();
         Ok(())
@@ -394,6 +440,13 @@ impl App {
         }
     }
     fn reorder(&mut self, mode: &str) -> Result<()> {
+        self.change_order(Some(mode), 0)
+    }
+    fn set_priority(&mut self, rank: usize) -> Result<()> {
+        ensure!(!self.pending_edit(), "先应用或放弃编辑草稿，再调整优先级");
+        self.change_order(None, rank)
+    }
+    fn change_order(&mut self, mode: Option<&str>, rank: usize) -> Result<()> {
         if self.pending_edit() {
             self.apply()?;
         }
@@ -413,7 +466,12 @@ impl App {
             .filter(|e| t.format == "lex" && e.code == affected)
             .map(|e| (e.id, e.weight))
             .collect();
-        if operations::reorder(t, id, mode)? {
+        let changed = if let Some(mode) = mode {
+            operations::reorder(t, id, mode)?
+        } else {
+            operations::set_priority(t, id, rank)?
+        };
+        if changed {
             self.history.record(Edit::Order {
                 table: t.relative_path.clone(),
                 before,
@@ -431,6 +489,16 @@ impl App {
 
         self.select(id);
         self.refresh();
+        if mode.is_none() {
+            self.message = if changed {
+                format!(
+                    "已调整为第 {} 位，仅更新当前候选组；可撤销，保存后写入工作副本",
+                    rank + 1
+                )
+            } else {
+                "候选名次未变，未改动权重".into()
+            };
+        }
         Ok(())
     }
     fn start_job(&mut self, job: Job, ctx: &egui::Context) {
@@ -1283,80 +1351,200 @@ impl App {
             .default_width(285.)
             .width_range(240.0..=450.0)
             .show(ctx, |ui| {
-                ui.heading("词条编辑");
-                let flypy_draft = self.selected.is_some() && self.selected_format == "flypy";
-                if let Some(e) = &mut self.draft {
-                    ui.label("编码");
-                    ui.text_edit_singleline(&mut e.code);
-                    ui.label("词条");
-                    ui.text_edit_singleline(&mut e.word);
-                    ui.horizontal(|ui| {
-                        ui.add_enabled(flypy_draft, egui::Checkbox::new(&mut e.fixed, "固顶 #固"));
-                        ui.checkbox(&mut e.deleted, "删除 #删");
-                    });
-                    if !flypy_draft {
-                        let mut automatic = e.weight.is_none();
-                        if ui.checkbox(&mut automatic, "自动权重").changed() {
-                            e.weight = if automatic { None } else { Some(0) };
+                egui::ScrollArea::vertical()
+                    .id_salt("editor_scroll")
+                    .show(ui, |ui| {
+                        ui.heading("词条编辑");
+                        let flypy_draft =
+                            self.selected.is_some() && self.selected_format == "flypy";
+                        if let Some(e) = &mut self.draft {
+                            ui.label("编码");
+                            ui.text_edit_singleline(&mut e.code);
+                            ui.label("词条");
+                            ui.text_edit_singleline(&mut e.word);
+                            ui.horizontal(|ui| {
+                                ui.add_enabled(
+                                    flypy_draft,
+                                    egui::Checkbox::new(&mut e.fixed, "固顶 #固"),
+                                );
+                                ui.checkbox(&mut e.deleted, "删除 #删");
+                            });
+                            if !flypy_draft {
+                                egui::CollapsingHeader::new("原始权重（高级）").show(ui, |ui| {
+                                    ui.label(
+                                "日常排序使用下方候选优先级。手填权重仅用于保留或调整原始数值。",
+                            );
+                                    let mut automatic = e.weight.is_none();
+                                    if ui.checkbox(&mut automatic, "导出时推算权重").changed()
+                                    {
+                                        e.weight = if automatic { None } else { Some(0) };
+                                    }
+                                    if let Some(w) = &mut e.weight {
+                                        ui.horizontal(|ui| {
+                                            ui.label("原始权重");
+                                            ui.add(egui::DragValue::new(w).range(0..=65535));
+                                        });
+                                    }
+                                });
+                            }
+                            ui.label(format!("来源行 {} · 记录 {}", e.source_line, e.id));
+                        } else {
+                            ui.label("选择列表中的词条。筛选保留所选词条与编辑草稿。");
                         }
-                    }
-                    if let Some(w) = &mut e.weight {
-                        ui.horizontal(|ui| {
-                            ui.label("权重");
-                            ui.add(egui::DragValue::new(w).range(0..=65535));
-                        });
-                    }
-                    ui.label(format!("来源行 {} · 记录 {}", e.source_line, e.id));
-                } else {
-                    ui.label("选择列表中的词条。筛选保留所选词条与编辑草稿。");
-                }
-                if ui
-                    .add_enabled(self.pending_edit(), egui::Button::new("应用词条修改"))
-                    .clicked()
-                    && let Err(e) = self.apply()
-                {
-                    self.error = format!("{e:#}");
-                }
-                if ui
-                    .add_enabled(self.pending_edit(), egui::Button::new("放弃编辑草稿"))
-                    .clicked()
-                {
-                    self.draft = self.original.clone();
-                }
-                ui.separator();
-                for (label, mode) in [
-                    ("设为首选", "preferred"),
-                    ("上移", "up"),
-                    ("下移", "down"),
-                    ("移到顶部", "top"),
-                ] {
-                    if ui
-                        .add_enabled(self.selected.is_some(), egui::Button::new(label))
-                        .clicked()
-                        && let Err(e) = self.reorder(mode)
-                    {
-                        self.error = format!("{e:#}");
-                    }
-                }
-                ui.separator();
-                if ui
-                    .add_enabled(self.selected_table.is_some(), egui::Button::new("添加词条"))
-                    .clicked()
-                {
-                    if self.pending_edit() {
-                        self.error = "请先应用或放弃草稿".into();
-                    } else if self.selected_table.is_some() {
-                        self.new_entry = Entry::default();
-                        self.new_entry_open = true;
-                    }
-                }
-                if ui
-                    .add_enabled(self.selected.is_some(), egui::Button::new("复制词条文本"))
-                    .clicked()
-                    && let Some(e) = &self.draft
-                {
-                    ctx.copy_text(e.word.clone());
-                }
+                        if ui
+                            .add_enabled(self.pending_edit(), egui::Button::new("应用词条修改"))
+                            .clicked()
+                            && let Err(e) = self.apply()
+                        {
+                            self.error = format!("{e:#}");
+                        }
+                        if ui
+                            .add_enabled(self.pending_edit(), egui::Button::new("放弃编辑草稿"))
+                            .clicked()
+                        {
+                            self.draft = self.original.clone();
+                        }
+                        ui.separator();
+                        ui.heading("候选优先级");
+                        if self.selected.is_some() {
+                            ui.label(if flypy_draft {
+                                format!("当前表内 · 三码 {}", self.priority_group)
+                            } else {
+                                format!("当前表内 · 完整编码 {}", self.priority_group)
+                            });
+                            ui.label(if flypy_draft {
+                                "只调整当前候选组；跨表优先级保持原规则，权重在导出 lex 时生成。"
+                            } else {
+                                "自动生成这组权重，其他编码的顺序与权重保持原样。"
+                            });
+                            if self.pending_edit() {
+                                ui.label("先应用或放弃草稿，再调整优先级。");
+                            }
+                            if self.priority_rows.is_empty() {
+                                ui.label("删除记录不参与候选排序，请先恢复。");
+                            }
+                            let ready = !self.pending_edit() && !self.priority_rows.is_empty();
+                            let count = self.priority_rows.len();
+                            let mut requested = None;
+                            ui.horizontal_wrapped(|ui| {
+                                for (label, rank, enabled) in [
+                                    ("设为首选", 0, self.priority_current > 1),
+                                    (
+                                        "提高优先级",
+                                        self.priority_current.saturating_sub(2),
+                                        self.priority_current > 1,
+                                    ),
+                                    (
+                                        "降低优先级",
+                                        self.priority_current,
+                                        self.priority_current < count,
+                                    ),
+                                ] {
+                                    if ui
+                                        .add_enabled(ready && enabled, egui::Button::new(label))
+                                        .clicked()
+                                    {
+                                        requested = Some(rank);
+                                    }
+                                }
+                            });
+                            if count > 0 {
+                                ui.horizontal(|ui| {
+                                    ui.label("排在第");
+                                    ui.add_enabled(
+                                        ready,
+                                        egui::DragValue::new(&mut self.priority_rank)
+                                            .range(1..=count),
+                                    );
+                                    ui.label(format!("位 / {count} 位"));
+                                    if ui
+                                        .add_enabled(
+                                            ready && self.priority_rank != self.priority_current,
+                                            egui::Button::new("应用名次"),
+                                        )
+                                        .clicked()
+                                    {
+                                        requested = Some(self.priority_rank - 1);
+                                    }
+                                });
+                            }
+                            let mut picked = None;
+                            egui::ScrollArea::vertical()
+                                .id_salt("local_candidates")
+                                .max_height(108.)
+                                .show_rows(ui, 22., count, |ui, range| {
+                                    for row in range {
+                                        let (id, word, code) = &self.priority_rows[row];
+                                        let text = if flypy_draft {
+                                            format!("{}. {} · {}", row + 1, word, code)
+                                        } else {
+                                            format!("{}. {}", row + 1, word)
+                                        };
+                                        if ui
+                                            .add_sized(
+                                                [ui.available_width(), 22.],
+                                                egui::Button::new(text)
+                                                    .truncate()
+                                                    .frame(false)
+                                                    .selected(self.selected == Some(*id)),
+                                            )
+                                            .on_hover_text(format!("{word}\n{code}"))
+                                            .clicked()
+                                        {
+                                            picked = Some(*id);
+                                        }
+                                    }
+                                });
+                            if let Some(rank) = requested
+                                && let Err(e) = self.set_priority(rank)
+                            {
+                                self.error = format!("{e:#}");
+                            }
+                            if let Some(id) = picked {
+                                self.request(Action::Select(id), ctx);
+                            }
+                            if flypy_draft {
+                                egui::CollapsingHeader::new("移动原表行（高级）").show(ui, |ui| {
+                                    ui.label("这些操作移动原表中的行，和候选组内名次分开。");
+                                    for (label, mode) in [
+                                        ("原表行上移", "up"),
+                                        ("原表行下移", "down"),
+                                        ("原表行移到顶部", "top"),
+                                    ] {
+                                        if ui.add_enabled(ready, egui::Button::new(label)).clicked()
+                                            && let Err(e) = self.reorder(mode)
+                                        {
+                                            self.error = format!("{e:#}");
+                                        }
+                                    }
+                                });
+                            }
+                        } else {
+                            ui.label("选择词条后，可直接调整它在同组候选中的名次。");
+                        }
+                        ui.separator();
+                        if ui
+                            .add_enabled(
+                                self.selected_table.is_some(),
+                                egui::Button::new("添加词条"),
+                            )
+                            .clicked()
+                        {
+                            if self.pending_edit() {
+                                self.error = "请先应用或放弃草稿".into();
+                            } else if self.selected_table.is_some() {
+                                self.new_entry = Entry::default();
+                                self.new_entry_open = true;
+                            }
+                        }
+                        if ui
+                            .add_enabled(self.selected.is_some(), egui::Button::new("复制词条文本"))
+                            .clicked()
+                            && let Some(e) = &self.draft
+                        {
+                            ctx.copy_text(e.word.clone());
+                        }
+                    });
             });
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -1849,7 +2037,12 @@ impl eframe::App for App {
         self.extra_dialogs(ctx);
     }
 }
-pub fn launch(root: PathBuf, resources: PathBuf, capture: Option<PathBuf>) -> eframe::Result {
+pub fn launch(
+    root: PathBuf,
+    resources: PathBuf,
+    capture: Option<PathBuf>,
+    capture_selected: Option<u64>,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1400., 850.])
@@ -1859,7 +2052,15 @@ pub fn launch(root: PathBuf, resources: PathBuf, capture: Option<PathBuf>) -> ef
     eframe::run_native(
         "WubiLex Rust · 迁移预览",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, root, resources, capture)))),
+        Box::new(move |cc| {
+            Ok(Box::new(App::new(
+                cc,
+                root,
+                resources,
+                capture,
+                capture_selected,
+            )))
+        }),
     )
 }
 
@@ -1965,6 +2166,45 @@ mod tests {
         a.duplicate_mode = 3;
         a.refresh();
         assert_eq!(a.rows.len(), 3);
+    }
+    #[test]
+    fn priority_rank_cache_and_undo_keep_other_table_weights_and_hidden_selection() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        let t = &mut a.store.as_mut().unwrap().project.tables[0];
+        t.format = "lex".into();
+        t.entries[0].code = "aa".into();
+        t.entries[1].code = "aa".into();
+        t.entries[2].code = "ab".into();
+        for (e, w) in t.entries.iter_mut().zip([50, 999, 555]) {
+            e.weight = Some(w);
+        }
+        let mut other = t.clone();
+        other.relative_path = "work/other.lex".into();
+        for e in &mut other.entries {
+            e.id += 3;
+        }
+        a.store.as_mut().unwrap().project.tables.push(other.clone());
+        a.select(2);
+        a.word = "长".into();
+        a.refresh();
+        assert_eq!(a.priority_current, 2);
+        assert_eq!(a.priority_rows.len(), 2);
+        a.set_priority(0).unwrap();
+        assert_eq!(a.selected, Some(2));
+        assert_eq!(a.priority_current, 1);
+        assert_eq!(a.priority_rows[0].0, 2);
+        assert_eq!(a.store.as_ref().unwrap().project.tables[1], other);
+        assert_eq!(
+            a.store.as_ref().unwrap().project.tables[0].entries[2].weight,
+            Some(555)
+        );
+        a.undo(false);
+        assert_eq!(a.priority_current, 2);
+        assert!(!a.dirty);
+        a.draft.as_mut().unwrap().code = "bb".into();
+        assert!(a.set_priority(0).is_err());
+        assert!(a.pending_edit());
     }
     #[test]
     fn ordinary_noop_and_reorder_undo_preserve_weights() {

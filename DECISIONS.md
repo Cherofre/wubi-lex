@@ -2,6 +2,13 @@
 
 ## Active Decisions
 - Status: active
+- Decision: Use local candidate rank as the main editor affordance; isolate priority changes by full code for lex or existing three-code group for Flypy, exchange only group slots, retain raw weight editing and physical Flypy row moves in advanced sections.
+- Reason: User asks to avoid difficult numeric weight editing without affecting other words. Same-group displaced candidates necessarily change rank; unrelated codes/deleted records/tables keep their data. This also preserves original anchor and table-priority contracts.
+- Alternatives considered: Global weight normalization, hiding weights entirely, merging cross-table priorities; rejected as unnecessary changes to unrelated data or original rules.
+- Consequences / follow-up: No-op and invalid rank leave weights unchanged; lex current rank follows ascending effective weight (ties retain physical order), as the old editor does, and generates group weights only on actual priority movement. Flypy weights derive on export, no fields added to txt. Undo and saved reload tested; no live Windows system lex replacement or complete mouse acceptance claimed.
+
+
+- Status: active
 - Decision: Execute the approved second-pass work in the existing branch; implement transactional project saves, reversible marker batches/patch history, independent multi-table exports and read-only installation plans with workspace-only rehearsal.
 - Reason: User selected priorities 1 and 3 and approved “先做这些”; original requirements prohibit host system lex replacement during development and require failure recovery rather than compilation-only acceptance.
 - Alternatives considered: Whole-project copies for every edit, rewriting all weights, installing into real Windows during tests; rejected because they risk performance, unrelated data changes or the host baseline.

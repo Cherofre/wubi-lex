@@ -4,6 +4,10 @@ use anyhow::{Context, Result, ensure};
 use std::collections::{HashMap, VecDeque};
 #[derive(Clone)]
 pub enum Edit {
+    NewTable {
+        index: usize,
+        table: crate::model::Table,
+    },
     Entry {
         table: String,
         index: usize,
@@ -29,12 +33,19 @@ pub enum Edit {
     Batch(Vec<Edit>),
 }
 impl Edit {
+    /// Validate the complete patch before changing entries.
+    pub fn apply_forward(&self, project: &mut Project) -> Result<()> {
+        self.apply(project, true)
+    }
     fn cost(&self) -> usize {
         match self {
+            Self::NewTable { table, .. } => {
+                table.alias.len() + table.category.len() + table.relative_path.len() + 128
+            }
             Self::Entry { before, after, .. } => before
                 .iter()
                 .chain(after)
-                .map(|e| e.word.len() + e.code.len() + 128)
+                .map(|e| e.word.len() + e.code.len() + e.source_path.len() + 128)
                 .sum(),
             Self::Order {
                 before,
@@ -53,6 +64,28 @@ impl Edit {
         }
     }
     fn apply(&self, p: &mut Project, forward: bool) -> Result<()> {
+        if let Self::NewTable { index, table } = self {
+            if forward {
+                ensure!(
+                    table.entries.is_empty()
+                        && !p
+                            .tables
+                            .iter()
+                            .any(|t| t.relative_path == table.relative_path),
+                    "新表目标已存在或不是空表"
+                );
+                p.tables.insert((*index).min(p.tables.len()), table.clone());
+            } else {
+                let i = p
+                    .tables
+                    .iter()
+                    .position(|t| t.relative_path == table.relative_path)
+                    .context("新表已不存在")?;
+                ensure!(&p.tables[i] == table, "新表内容已变化，不能撤销建表");
+                p.tables.remove(i);
+            }
+            return Ok(());
+        }
         if let Self::Tables { before, after } = self {
             let (old, new) = if forward {
                 (before, after)
@@ -161,7 +194,7 @@ impl Edit {
                 t.alias = new.0.clone();
                 t.category = new.1.clone();
             }
-            Self::Batch(_) | Self::Tables { .. } => unreachable!(),
+            Self::Batch(_) | Self::Tables { .. } | Self::NewTable { .. } => unreachable!(),
         }
         Ok(())
     }

@@ -1,9 +1,9 @@
 {
-  "folder": "WubiLex-Rust-0.2.1-preview-20261010-095716-efb51a54",
-  "archive": "WubiLex-Rust-0.2.1-preview-20261010-095716-efb51a54.zip",
-  "archive_sha256": "2723b38bb715282d1f4ed4a88b21e17bda4598cf1ac439b7f3f305fb80f1c790",
-  "bytes": 56719319,
-  "files": 378,
+  "folder": "WubiLex-Rust-0.3.0-preview-20261012-161620-f5891483",
+  "archive": "WubiLex-Rust-0.3.0-preview-20261012-161620-f5891483.zip",
+  "archive_sha256": "b887d1f695e331f175820b271eae2949bdc1aa5294d66dad2964aa1b11ea47d0",
+  "bytes": 56819261,
+  "files": 380,
   "lexicons": 36,
   "records": 4645654,
   "hashes_verified": true,
@@ -21,5 +21,6 @@
     1400,
     850
   ],
+  "system_installation_explicit_confirmation_guard": true,
   "real_interaction_acceptance": false
 }

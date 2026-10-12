@@ -18,7 +18,8 @@ pub enum Job {
     Restore(PathBuf, String),
     Export(Option<usize>, String, String, bool),
     Preview(Option<usize>),
-    Installation(Option<usize>, bool),
+    Installation(Option<usize>, bool, bool),
+    SystemInstall(String, bool),
     Rehearse(String),
     BackupPreview(String),
 }
@@ -51,6 +52,14 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
         let result =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Outcome> {
                 ensure!(!stop.load(Ordering::Relaxed), "已取消");
+                if let Job::SystemInstall(path, true) = &job
+                    && store.is_none()
+                {
+                    let mut shell = Store::system_recovery(&root)?;
+                    return Ok(Outcome::Exported(wubilex_rust::system_install::run(
+                        &mut shell, path, true,
+                    )?));
+                }
                 if let Job::Restore(path, b) = &job
                     && store.is_none()
                 {
@@ -159,7 +168,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
                         Ok(Outcome::Preview(p))
                     }
-                    Job::Installation(selected, skip) => {
+                    Job::Installation(selected, skip, exclude_phrases) => {
                         *status.lock().unwrap() = "只读探测系统码表与准备备份".into();
                         let p = delivery::preview(&s.project, selected)?;
                         ensure!(
@@ -169,8 +178,12 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         );
                         ensure!(!stop.load(Ordering::Relaxed), "已取消");
                         let bytes = lex::write(&p.entries)?;
-                        let (path, plan) =
-                            installation::prepare(s, &bytes, &installation::windows_targets())?;
+                        let (path, plan) = installation::prepare_supported(
+                            s,
+                            &bytes,
+                            &installation::windows_targets(),
+                            exclude_phrases,
+                        )?;
                         if !p.excluded.is_empty() {
                             s.export_batch(
                                 vec![(
@@ -186,6 +199,15 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         *status.lock().unwrap() = "仅演练副本应用、备份与回滚".into();
                         let report = installation::exercise(s, &p)?;
                         Ok(Outcome::Exported(format!("演练已通过，报告：{report}")))
+                    }
+                    Job::SystemInstall(path, restore) => {
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消");
+                        *status.lock().unwrap() =
+                            "等待管理员授权并执行系统词库备份、写入与权限恢复；执行期间不强行中断"
+                                .into();
+                        Ok(Outcome::Exported(wubilex_rust::system_install::run(
+                            s, &path, restore,
+                        )?))
                     }
                 }
             }))

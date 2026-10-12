@@ -81,6 +81,10 @@ def verify(folder: Path, screenshot: Path) -> dict:
         assert before_source=={p.name:p.read_bytes() for p in source.glob('*.txt')}
         mock=work/'read-only-system.lex';mock.write_bytes((root/'exports/xhyx.lex').read_bytes());original=mock.read_bytes()
         plan=run(['install-preview',str(root),'--skip','--source',str(mock)]).strip()
+        blocked=subprocess.run([str(exe),'install-system',str(root),plan],capture_output=True,encoding='utf-8',timeout=15)
+        assert blocked.returncode != 0, 'System installation ran without explicit confirmation'
+        assert not list((root/plan).parent.glob('system-helper-*.ps1')), 'Unconfirmed installation prepared an elevated helper'
+        assert mock.read_bytes()==original
         report=run(['install-rehearse',str(root),plan]).strip()
         result=json.loads((root/report).read_text(encoding='utf-8'))
         assert result['rollback_verified'] and result['real_targets_unchanged'] and not result['real_installation']
@@ -123,7 +127,7 @@ def verify(folder: Path, screenshot: Path) -> dict:
                 bytes=archive.stat().st_size, files=len(files), lexicons=len(resources), records=total,
                 hashes_verified=True, archive_matches_folder=True, allowlist_only=True, workspace_empty=True,
                 synthetic_cli_roundtrip=True, scoped_priority_and_unrelated_candidates=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
-                real_interaction_acceptance=False)
+                system_installation_explicit_confirmation_guard=True, real_interaction_acceptance=False)
 
 
 if __name__ == '__main__':

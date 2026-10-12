@@ -10,12 +10,17 @@ pub fn validate_entry(format: &str, entry: &Entry) -> Result<()> {
         "词条不能为空或含 NUL"
     );
     if format == "lex" {
-        lex::write(std::slice::from_ref(entry))?;
+        let mut checked = entry.clone();
+        checked.deleted = false;
+        lex::write(std::slice::from_ref(&checked))?;
+        ensure!(!entry.fixed, "微软词库不支持小鹤固顶标记");
         ensure!(
             lex::valid_code(&entry.code),
             "微软编码必须是 1-4 位小写字母"
         );
     } else {
+        ensure!(entry.code == entry.code.trim(), "编码首尾不能含空白");
+        ensure!(entry.weight.is_none(), "小鹤文本不能保存微软权重");
         flypy::write(&Table {
             entries: vec![entry.clone()],
             ..Default::default()
@@ -54,12 +59,15 @@ pub fn candidate_indices(table: &Table, id: u64) -> Result<Vec<usize>> {
         let mut weighted: Vec<_> = indices
             .iter()
             .map(|&i| {
-                weight = table.entries[i]
-                    .weight
-                    .unwrap_or_else(|| weight.saturating_add(1));
-                (i, weight)
+                weight = match table.entries[i].weight {
+                    Some(w) => w,
+                    None => weight
+                        .checked_add(1)
+                        .ok_or_else(|| anyhow::anyhow!("候选权重超过 u16；请指定权重后再排序"))?,
+                };
+                Ok((i, weight))
             })
-            .collect();
+            .collect::<Result<_>>()?;
         weighted.sort_by_key(|(_, w)| *w);
         indices = weighted.into_iter().map(|(i, _)| i).collect();
     }

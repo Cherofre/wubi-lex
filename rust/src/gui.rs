@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 use wubilex_rust::{
-    algorithms, delivery, flypy,
+    algorithms, delivery, editor, flypy, formats,
     history::{Edit, History},
     installation,
     model::{Entry, Table},
@@ -92,6 +92,16 @@ struct App {
     backup_items: Vec<wubilex_rust::storage::BackupInfo>,
     backup_selected: Option<String>,
     backup_preview: Option<wubilex_rust::storage::BackupPreview>,
+    transfer_open: bool,
+    transfer_target: String,
+    transfer_moving: bool,
+    create_table_open: bool,
+    create_table_flypy: bool,
+    install_exclude_phrases: bool,
+    install_confirmation: Option<bool>,
+    install_options_open: bool,
+    sort_column: usize,
+    sort_descending: bool,
 }
 impl App {
     fn new(
@@ -212,6 +222,16 @@ impl App {
             backup_items: vec![],
             backup_selected: None,
             backup_preview: None,
+            transfer_open: false,
+            transfer_target: String::new(),
+            transfer_moving: false,
+            create_table_open: false,
+            create_table_flypy: true,
+            install_exclude_phrases: false,
+            install_confirmation: None,
+            install_options_open: false,
+            sort_column: 0,
+            sort_descending: false,
         };
         app.refresh();
         app
@@ -261,6 +281,9 @@ impl App {
                 continue;
             }
             for (ei, e) in t.entries.iter().enumerate() {
+                if self.duplicate_mode != 0 && e.deleted {
+                    continue;
+                }
                 let duplicates = match self.duplicate_mode {
                     1 => prefix.get(&key(ti, t, e, false)).copied().unwrap_or(0) > 1,
                     2 => exact.get(&key(ti, t, e, true)).copied().unwrap_or(0) > 1,
@@ -289,6 +312,56 @@ impl App {
                 self.rows.push((ti, ei));
             }
         }
+        self.sort_rows();
+    }
+    fn sort_rows(&mut self) {
+        if self.sort_column == 0 {
+            return;
+        }
+        let Some(store) = &self.store else {
+            return;
+        };
+        let column = self.sort_column;
+        let descending = self.sort_descending;
+        self.rows.sort_by(|&(at, ae), &(bt, be)| {
+            let a = &store.project.tables[at];
+            let b = &store.project.tables[bt];
+            let ea = &a.entries[ae];
+            let eb = &b.entries[be];
+            let order = match column {
+                2 => ea.code.cmp(&eb.code),
+                3 => ea.word.cmp(&eb.word),
+                4 => a.alias.cmp(&b.alias),
+                5 => (ea.deleted, ea.fixed).cmp(&(eb.deleted, eb.fixed)),
+                6 => a.category.cmp(&b.category),
+                7 => ea.source_line.cmp(&eb.source_line),
+                8 => ea.weight.cmp(&eb.weight),
+                9 => (if ea.source_path.is_empty() {
+                    &a.source_path
+                } else {
+                    &ea.source_path
+                })
+                .cmp(if eb.source_path.is_empty() {
+                    &b.source_path
+                } else {
+                    &eb.source_path
+                }),
+                _ => std::cmp::Ordering::Equal,
+            };
+            if descending { order.reverse() } else { order }
+        });
+    }
+    fn sort_by_column(&mut self, column: usize) {
+        if column == 1 || (self.sort_column == column && self.sort_descending) {
+            self.sort_column = 0;
+            self.sort_descending = false;
+        } else if self.sort_column == column {
+            self.sort_descending = true;
+        } else {
+            self.sort_column = column;
+            self.sort_descending = false;
+        }
+        self.refresh();
     }
     fn select(&mut self, id: u64) {
         self.selected = Some(id);
@@ -353,6 +426,9 @@ impl App {
         if before == e {
             return Ok(());
         }
+        let mut checked = table.clone();
+        checked.entries[index] = e.clone();
+        formats::write(&checked, &checked.format)?;
         self.history.record(Edit::Entry {
             table: table.relative_path.clone(),
             index,
@@ -657,6 +733,26 @@ impl App {
             }
         }
         let n = edits.len();
+        for t in &s.project.tables {
+            let patches: Vec<_> = edits
+                .iter()
+                .filter(|edit| matches!(edit,Edit::Entry{table,..} if *table==t.relative_path))
+                .collect();
+            if !patches.is_empty() {
+                let mut checked = t.clone();
+                for edit in patches {
+                    if let Edit::Entry {
+                        index,
+                        after: Some(e),
+                        ..
+                    } = edit
+                    {
+                        checked.entries[*index] = e.clone();
+                    }
+                }
+                formats::write(&checked, &checked.format)?;
+            }
+        }
         for edit in &edits {
             if let Edit::Entry {
                 table,
@@ -684,6 +780,122 @@ impl App {
         }
         self.refresh();
         self.message = format!("已处理 {n} 条，可撤销");
+        Ok(())
+    }
+    fn transfer_selected(&mut self) -> Result<()> {
+        ensure!(!self.pending_edit(), "请先应用或放弃编辑草稿");
+        let store = self.store.as_mut().context("项目不可用")?;
+        let edit = editor::transfer(
+            &store.project,
+            &self.marked,
+            &self.transfer_target,
+            self.transfer_moving,
+        )?;
+        let copied = if let Edit::Batch(patches) = &edit {
+            patches.iter().find_map(|patch| {
+                if let Edit::Entry {
+                    table,
+                    after: Some(e),
+                    ..
+                } = patch
+                {
+                    (*table == self.transfer_target).then_some(e.id)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        edit.apply_forward(&mut store.project)?;
+        self.history.record(edit);
+        self.dirty = true;
+        self.message = format!(
+            "已{} {} 条，可撤销",
+            if self.transfer_moving {
+                "移动"
+            } else {
+                "复制"
+            },
+            self.marked.len()
+        );
+        self.marked.clear();
+        self.selected_table = store
+            .project
+            .tables
+            .iter()
+            .position(|t| t.relative_path == self.transfer_target);
+        if let Some(id) = copied {
+            self.select(id);
+        }
+        self.refresh();
+        Ok(())
+    }
+    fn create_table(&mut self) -> Result<()> {
+        ensure!(!self.pending_edit(), "请先处理编辑草稿");
+        ensure!(
+            !self.table_alias.trim().is_empty()
+                && !self.table_alias.contains(['\r', '\n', '\0'])
+                && !self.table_category.contains(['\r', '\n', '\0']),
+            "名称/分类无效"
+        );
+        let store = self.store.as_mut().context("项目不可用")?;
+        let format = if self.create_table_flypy {
+            "flypy"
+        } else {
+            "lex"
+        };
+        let table = Table {
+            alias: self.table_alias.clone(),
+            category: self.table_category.clone(),
+            format: format.into(),
+            relative_path: format!(
+                "work/{}.{}",
+                uuid::Uuid::new_v4(),
+                if self.create_table_flypy {
+                    "txt"
+                } else {
+                    "lex"
+                }
+            ),
+            ..Default::default()
+        };
+        formats::write(&table, format)?;
+        let index = store.project.tables.len();
+        let edit = Edit::NewTable { index, table };
+        edit.apply_forward(&mut store.project)?;
+        self.history.record(edit);
+        self.selected_table = Some(index);
+        self.selected = None;
+        self.original = None;
+        self.draft = None;
+        self.dirty = true;
+        self.refresh();
+        Ok(())
+    }
+    fn add_entry(&mut self) -> Result<()> {
+        let i = self.selected_table.context("请先选择表")?;
+        let s = self.store.as_mut().context("项目不可用")?;
+        operations::validate_entry(&s.project.tables[i].format, &self.new_entry)?;
+        let mut entry = self.new_entry.clone();
+        entry.id = s.project.next_id();
+        let id = entry.id;
+        let t = &mut s.project.tables[i];
+        let index = t.entries.len();
+        let mut checked = t.clone();
+        checked.entries.push(entry.clone());
+        formats::write(&checked, &checked.format)?;
+        self.history.record(Edit::Entry {
+            table: t.relative_path.clone(),
+            index,
+            before: None,
+            after: Some(entry.clone()),
+        });
+        t.entries.push(entry);
+        self.dirty = true;
+        self.new_entry_open = false;
+        self.select(id);
+        self.refresh();
         Ok(())
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -769,6 +981,12 @@ impl App {
                 .collapsible(false)
                 .show(ctx, |ui| {
                     ui.label("目标位于根目录 exports/；同名文件先备份。");
+                    ui.label(
+                        self.selected_table
+                            .and_then(|i| self.store.as_ref()?.project.tables.get(i))
+                            .map(|t| format!("导出范围：当前码表 {}", t.alias))
+                            .unwrap_or_else(|| "导出范围：全部码表".into()),
+                    );
                     ui.text_edit_singleline(&mut self.export_name);
                     egui::ComboBox::from_id_salt("export_format")
                         .selected_text(&self.export_format)
@@ -916,6 +1134,62 @@ impl App {
         }
     }
     fn extra_dialogs(&mut self, ctx: &egui::Context) {
+        if self.install_options_open {
+            egui::Modal::new(egui::Id::new("installation_options")).show(ctx,|ui| {
+                ui.heading("生成系统安装计划");
+                ui.label(self.selected_table.and_then(|i|self.store.as_ref()?.project.tables.get(i)).map(|t|format!("范围：当前码表 {}",t.alias)).unwrap_or_else(||"范围：全部码表".into()));
+                ui.label("此步只预览并备份原件，不修改系统文件。未选择排除时，不支持的编码会阻止安装。");
+                ui.checkbox(&mut self.export_skip_unsupported,"明确排除微软 lex 不支持的长码/特殊编码，另存完整报告");
+                ui.checkbox(&mut self.install_exclude_phrases,"明确排除需要短语转换的编码，另存完整报告");
+                if ui.button("只读预览并生成安装计划").clicked() {self.install_options_open=false;self.start_job(Job::Installation(self.selected_table,self.export_skip_unsupported,self.install_exclude_phrases),ctx);}
+                if ui.button("取消").clicked() {self.install_options_open=false;}
+            });
+        }
+        if let Some(restore) = self.install_confirmation {
+            egui::Modal::new(egui::Id::new("system_install_confirm")).show(ctx,|ui| {
+                ui.heading(if restore {"还原 Windows 系统词库"} else {"安装到 Windows 系统词库"});
+                ui.label("此操作会请求管理员授权并修改下列系统文件。保留独立备份和原权限，失败时尝试恢复。完成后请注销并重新登录，以重新加载输入法。");
+                if let Some((path,plan))=&self.install_plan {
+                    ui.label(format!("{} 条候选；明确排除 {} 条需短语转换的词条。",plan.records,plan.phrase_excluded_count));
+                    for target in &plan.targets {ui.label(&target.source);}
+                    ui.label(format!("备份与报告：{path}"));
+                }
+                if ui.button(if restore {"确认还原并请求管理员授权"} else {"确认安装并请求管理员授权"}).clicked()
+                    && let Some((path,_))=&self.install_plan {let job=Job::SystemInstall(path.clone(),restore);self.install_confirmation=None;self.install_open=false;self.start_job(job,ctx);
+                }
+                if ui.button("取消").clicked() {self.install_confirmation=None;}
+            });
+        }
+        if self.create_table_open {
+            egui::Modal::new(egui::Id::new("create_table")).show(ctx, |ui| {
+                ui.heading("新建码表");
+                ui.text_edit_singleline(&mut self.table_alias);
+                ui.label("分类");
+                ui.text_edit_singleline(&mut self.table_category);
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.create_table_flypy, true, "小鹤 txt");
+                    ui.radio_value(&mut self.create_table_flypy, false, "微软 lex");
+                });
+                if ui.button("创建独立码表").clicked() {
+                    match self.create_table() {
+                        Ok(()) => self.create_table_open = false,
+                        Err(e) => self.error = format!("{e:#}"),
+                    }
+                }
+                if ui.button("取消").clicked() {
+                    self.create_table_open = false;
+                }
+            });
+        }
+        if self.transfer_open {
+            egui::Modal::new(egui::Id::new("transfer_entries")).show(ctx,|ui| {
+                ui.heading(if self.transfer_moving {"移动词条到码表"} else {"复制词条到码表"});
+                ui.label(format!("共 {} 条选中词条（包含筛选隐藏的选择）；原权重、标记与顺序完整保留。格式不兼容时整体拒绝。",self.marked.len()));
+                if let Some(store)=&self.store { egui::ComboBox::from_id_salt("transfer_target").selected_text(store.project.tables.iter().find(|t|t.relative_path==self.transfer_target).map(|t|t.alias.as_str()).unwrap_or("选择目标码表")).show_ui(ui,|ui|{ for table in &store.project.tables { ui.selectable_value(&mut self.transfer_target,table.relative_path.clone(),format!("{} · {}",table.alias,table.format)); } }); }
+                if ui.button("确认并应用（可撤销）").clicked() { match self.transfer_selected() { Ok(())=>self.transfer_open=false,Err(e)=>self.error=format!("{e:#}") } }
+                if ui.button("取消").clicked() { self.transfer_open=false; }
+            });
+        }
         if self.new_entry_open {
             egui::Modal::new(egui::Id::new("new_entry")).show(ctx, |ui| {
                 ui.heading("新增词条");
@@ -944,28 +1218,7 @@ impl App {
                     }
                 }
                 if ui.button("加入词条").clicked() {
-                    let result = (|| -> Result<()> {
-                        let i = self.selected_table.context("请先选择表")?;
-                        let s = self.store.as_mut().context("项目不可用")?;
-                        operations::validate_entry(&s.project.tables[i].format, &self.new_entry)?;
-                        let mut entry = self.new_entry.clone();
-                        entry.id = s.project.next_id();
-                        let id = entry.id;
-                        let t = &mut s.project.tables[i];
-                        let index = t.entries.len();
-                        self.history.record(Edit::Entry {
-                            table: t.relative_path.clone(),
-                            index,
-                            before: None,
-                            after: Some(entry.clone()),
-                        });
-                        t.entries.push(entry);
-                        self.dirty = true;
-                        self.new_entry_open = false;
-                        self.select(id);
-                        self.refresh();
-                        Ok(())
-                    })();
+                    let result = self.add_entry();
                     if let Err(e) = result {
                         self.error = format!("{e:#}");
                     }
@@ -1093,19 +1346,40 @@ impl App {
             && let Some((path, plan)) = &self.install_plan
         {
             let mut run = false;
+            let mut rebuild = false;
+            let mut install = false;
+            let mut restore = false;
             egui::Window::new("安装预览与副本回滚").open(&mut self.install_open).default_width(780.).show(ctx,|ui|{
                 ui.label(format!("候选词库 {} 条；检测到 {} 个实际系统目标。",plan.records,plan.targets.len()));
                 ui.label("预览只读取系统文件，在工作目录保存原件副本。演练只改临时副本，不修改真实系统词库。");
                 for t in &plan.targets {ui.label(&t.source).on_hover_text(format!("原件 SHA-256：{}",t.sha256));}
                 if plan.targets.is_empty(){ui.label("没有可验证的系统目标；可导出 lex，但不能冒充安装或恢复已通过。");}
-                if plan.phrase_review_required {ui.label("含 z 键或单键编码，安装前仍需原版短语/键名规则审查。");}
+                if plan.phrase_review_required {ui.label("含需短语转换的 z 编码或特殊键名候选；当前计划禁止真实安装。");}
+                if plan.phrase_excluded_count>0 {ui.label(format!("已明确排除 {} 条短语编码；完整项目保留，报告在该计划目录 phrase-excluded.json。",plan.phrase_excluded_count));}
+                ui.checkbox(&mut self.install_exclude_phrases,"明确排除需要独立短语转换的候选，并保存完整排除报告");
+                rebuild=ui.button("按当前选择重新生成安装计划").clicked();
                 ui.label(format!("计划与原件备份：{path}"));
                 run=ui.add_enabled(!plan.targets.is_empty(),egui::Button::new("演练副本应用与回滚")).clicked();
-                ui.label("真实系统安装功能尚未启用；权限、短语迁移及 Windows 集成仍待独立验收。");
+                install=ui.add_enabled(!plan.targets.is_empty() && !plan.phrase_review_required,egui::Button::new("安装到系统（管理员）")).clicked();
+                restore=ui.add_enabled(self.root.join(path).parent().is_some_and(|p|p.join("system-journal.json").is_file()),egui::Button::new("还原此计划的系统原件（管理员）")).clicked();
+                ui.label("安装仅修改本计划列出的系统词库，保留并恢复原权限；请注销后重新登录。实际输入候选生效需要另行验收。");
             });
             let path = path.clone();
             if run {
                 self.start_job(Job::Rehearse(path), ctx);
+            } else if rebuild {
+                self.start_job(
+                    Job::Installation(
+                        self.selected_table,
+                        self.export_skip_unsupported,
+                        self.install_exclude_phrases,
+                    ),
+                    ctx,
+                );
+            } else if install {
+                self.install_confirmation = Some(false);
+            } else if restore {
+                self.install_confirmation = Some(true);
             }
         }
     }
@@ -1126,6 +1400,14 @@ impl App {
                 }
             });
             ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(!self.pending_edit(), egui::Button::new("新建码表"))
+                    .clicked()
+                {
+                    self.table_alias = "用户".into();
+                    self.table_category = "主码".into();
+                    self.create_table_open = true;
+                }
                 if ui.button("导入码表文件").clicked()
                     && let Some(p) = rfd::FileDialog::new()
                         .add_filter(
@@ -1200,16 +1482,38 @@ impl App {
                         self.start_job(Job::Preview(self.selected_table), ctx);
                     }
                 }
-                if ui.button("安装预览与回滚演练").clicked() {
+                if ui.button("系统安装与还原").clicked() {
                     if self.pending_edit()
                         && let Err(e) = self.apply()
                     {
                         self.error = format!("{e:#}");
                     } else {
-                        self.start_job(
-                            Job::Installation(self.selected_table, self.export_skip_unsupported),
-                            ctx,
+                        self.install_options_open = true;
+                    }
+                }
+                if ui.button("打开已有系统安装计划").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_directory(self.root.join("installation-sandbox"))
+                        .add_filter("安装计划", &["json"])
+                        .pick_file()
+                {
+                    let result = (|| -> Result<()> {
+                        let relative = path
+                            .canonicalize()?
+                            .strip_prefix(&self.root)?
+                            .to_string_lossy()
+                            .replace('\\', "/");
+                        let plan: installation::Plan = serde_json::from_slice(&fs::read(path)?)?;
+                        ensure!(
+                            relative == format!("installation-sandbox/{}/plan.json", plan.id),
+                            "请选择当前工作目录中的 plan.json"
                         );
+                        self.install_plan = Some((relative, plan));
+                        self.install_open = true;
+                        Ok(())
+                    })();
+                    if let Err(e) = result {
+                        self.error = format!("{e:#}");
                     }
                 }
             });
@@ -1641,7 +1945,21 @@ impl App {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("选中 {} 条", self.marked.len()));
+                ui.label(format!("批量选中 {} 条", self.marked.len()));
+                for (label, moving) in [("复制到…", false), ("移动到…", true)] {
+                    if ui
+                        .add_enabled(
+                            (!self.marked.is_empty() || self.selected.is_some()) && !self.pending_edit(),
+                            egui::Button::new(label),
+                        )
+                        .clicked()
+                    {
+                        if self.marked.is_empty() && let Some(id)=self.selected {self.marked.insert(id);}
+                        self.transfer_moving = moving;
+                        self.transfer_target.clear();
+                        self.transfer_open = true;
+                    }
+                }
                 for (text, action) in [
                     ("标记删除", "delete"),
                     ("恢复选中", "restore"),
@@ -1665,12 +1983,14 @@ impl App {
                 ui.label("没有匹配词条。可导入文件或清空筛选条件，当前编辑草稿仍保留。");
             }
             let mut select = None;
+            let mut sort = None;
+            ui.label("点击表头切换显示排序；候选顺序由右侧优先级控制。");
             egui::ScrollArea::horizontal()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_min_width(930.);
                     ui.horizontal(|ui| {
-                        for (width, label) in [
+                        for (column, (width, label)) in [
                             (20., ""),
                             (55., "序号"),
                             (80., "编码"),
@@ -1681,8 +2001,28 @@ impl App {
                             (45., "原行"),
                             (50., "权重"),
                             (140., "来源文件"),
-                        ] {
-                            ui.add_sized([width, 24.], egui::Label::new(label).truncate());
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
+                            if column == 0 {
+                                ui.add_sized([width, 24.], egui::Label::new(label));
+                            } else {
+                                let suffix = if self.sort_column == column {
+                                    if self.sort_descending { " ↓" } else { " ↑" }
+                                } else {
+                                    ""
+                                };
+                                if ui
+                                    .add_sized(
+                                        [width, 24.],
+                                        egui::Button::new(format!("{label}{suffix}")),
+                                    )
+                                    .clicked()
+                                {
+                                    sort = Some(column);
+                                }
+                            }
                         }
                     });
                     egui::ScrollArea::vertical()
@@ -1762,7 +2102,12 @@ impl App {
                                                     .unwrap_or_else(|| "自动".into()),
                                             ),
                                         );
-                                        let source = std::path::Path::new(&t.source_path)
+                                        let source_path = if e.source_path.is_empty() {
+                                            &t.source_path
+                                        } else {
+                                            &e.source_path
+                                        };
+                                        let source = std::path::Path::new(source_path)
                                             .file_name()
                                             .map(|p| p.to_string_lossy().into_owned())
                                             .unwrap_or_else(|| "未记录".into());
@@ -1774,7 +2119,7 @@ impl App {
                                             format!(
                                                 "原表来源：{}
 独立工作文件：{}",
-                                                t.source_path, t.relative_path
+                                                source_path, t.relative_path
                                             ),
                                         );
                                         r.clicked() || r2.clicked()
@@ -1786,6 +2131,9 @@ impl App {
                             }
                         });
                 });
+            if let Some(column) = sort {
+                self.sort_by_column(column);
+            }
             if let Some(id) = select {
                 self.request(Action::Select(id), ctx);
             }
@@ -1937,7 +2285,13 @@ impl eframe::App for App {
             }
         }
         if ctx.input(|i| i.viewport().close_requested())
-            && (self.worker.is_some() || self.new_entry_open || self.properties_open)
+            && (self.worker.is_some()
+                || self.new_entry_open
+                || self.properties_open
+                || self.create_table_open
+                || self.transfer_open
+                || self.install_confirmation.is_some()
+                || self.install_options_open)
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             if self.worker.is_some() {
@@ -1950,6 +2304,10 @@ impl eframe::App for App {
             && self.worker.is_none()
             && !self.new_entry_open
             && !self.properties_open
+            && !self.create_table_open
+            && !self.transfer_open
+            && self.install_confirmation.is_none()
+            && !self.install_options_open
             && (self.dirty || self.pending_edit())
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -2025,10 +2383,10 @@ impl eframe::App for App {
                 egui::CentralPanel::default().show(ctx,|ui|{
             ui.heading("迁移状态与使用边界");ui.label("当前为 Rust 工作副本管理预览。Aardio 仍是完整功能对照，默认入口保持原样。");ui.separator();
             ui.label("本版：本地导入、工作副本编辑、排序、标记、用户合并、格式转换、保存与恢复、反查及基础造词。");
-            ui.label("待迁移：网络更新、真实系统安装、微软短语和特殊数组、拆字/笔顺动画、字根图、虚拟键盘、托盘/全局热键、输入法与双拼。");
+            ui.label("待迁移：网络更新、微软短语和特殊数组、拆字/笔顺动画、字根图、虚拟键盘、托盘/全局热键、输入法与双拼。");
             let available=self.catalog.iter().filter(|item|item["relative_path"].as_str().is_some_and(|p|self.resources.join(p).is_file())).count();
             ui.label(format!("原版词库：资源目录中可用 {available}/{} 份；原始压缩文件保持只读。",self.catalog.len()));
-            ui.label("仍待补：字根字体与图片显示、独立资源许可核对；真实系统安装尚未启用。安装预览和副本回滚演练已提供。");ui.separator();
+            ui.label("系统安装与还原入口已提供，默认不执行；需明确确认和管理员授权。短语编码默认阻止，明确排除会另存报告。临时目标安装/故障回滚/权限还原已测，本机真实安装及输入生效仍待验收。字根字体/图片显示和独立资源许可仍待补。");ui.separator();
             ui.label("baselines/ 为原始导入；work/ 为工作文件；exports/ 为导出；backups/ 为唯一备份；project.json 为状态。请一并备份根目录。");ui.hyperlink_to("WubiLex 原项目及 MIT 许可证","https://github.com/aardio/wubi-lex");
         });
             }
@@ -2078,6 +2436,110 @@ mod tests {
         a.store.as_mut().unwrap().project.tables.push(table);
         a.refresh();
         a
+    }
+    #[test]
+    fn new_table_add_edit_transfer_save_reopen_and_undo_workflow() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        a.table_alias = "目标表".into();
+        a.table_category = "主码".into();
+        a.create_table().unwrap();
+        let target = a.store.as_ref().unwrap().project.tables[1]
+            .relative_path
+            .clone();
+        a.new_entry = Entry::new("ymyx", "有没有");
+        a.add_entry().unwrap();
+        let added = a.selected.unwrap();
+        a.draft.as_mut().unwrap().fixed = true;
+        a.apply().unwrap();
+        a.undo(false);
+        assert!(!a.original.as_ref().unwrap().fixed);
+        a.undo(true);
+        assert!(a.original.as_ref().unwrap().fixed);
+        a.marked.insert(1);
+        a.transfer_target = target;
+        a.transfer_moving = true;
+        a.transfer_selected().unwrap();
+        assert_eq!(a.store.as_ref().unwrap().project.tables[0].entries.len(), 2);
+        let ctx = egui::Context::default();
+        a.queue_save(&ctx);
+        for _ in 0..300 {
+            a.poll_job(&ctx);
+            if a.worker.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(a.worker.is_none() && !a.dirty, "{}", a.error);
+        let reopened = Store::open(temp.path()).unwrap();
+        assert_eq!(reopened.project.tables[1].entries.len(), 2);
+        assert_eq!(reopened.project.tables[1].entries[0].id, added);
+        a.undo(false);
+        assert_eq!(a.store.as_ref().unwrap().project.tables[0].entries.len(), 3);
+        assert!(a.dirty);
+        a.undo(true);
+        assert!(!a.dirty);
+    }
+    #[test]
+    fn invalid_add_or_draft_does_not_change_history_or_project() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        let mut t = Table {
+            format: "lex".into(),
+            relative_path: "work/b.lex".into(),
+            entries: vec![Entry::new("aa", "甲"), Entry::new("bb", "乙")],
+            ..Default::default()
+        };
+        t.entries[0].id = 4;
+        t.entries[0].weight = Some(u16::MAX);
+        t.entries[1].id = 5;
+        t.entries[1].weight = None;
+        a.store.as_mut().unwrap().project.tables.push(t);
+        a.selected_table = Some(1);
+        a.new_entry = Entry::new("aa", "丙");
+        let before = a.store.as_ref().unwrap().project.clone();
+        assert!(a.add_entry().is_err());
+        assert!(!a.history.can_undo());
+        assert!(!a.dirty);
+        assert_eq!(a.store.as_ref().unwrap().project, before);
+        a.select(5);
+        a.draft.as_mut().unwrap().code = "aa".into();
+        assert!(a.apply().is_err());
+        assert_eq!(a.store.as_ref().unwrap().project, before);
+        assert!(a.pending_edit());
+        assert!(!a.history.can_undo());
+        a.select(1);
+        a.draft.as_mut().unwrap().code = " aaaa ".into();
+        assert!(a.apply().is_err());
+        assert_eq!(a.store.as_ref().unwrap().project, before);
+    }
+    #[test]
+    fn view_sort_keeps_draft_identity_and_disk_priority_deleted_rows_are_not_duplicates() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        a.select(1);
+        a.draft.as_mut().unwrap().word = "草稿".into();
+        let before = a.store.as_ref().unwrap().project.clone();
+        a.sort_by_column(2);
+        assert_eq!(a.rows, vec![(0, 0), (0, 2), (0, 1)]);
+        a.sort_by_column(2);
+        assert_eq!(a.rows, vec![(0, 1), (0, 2), (0, 0)]);
+        a.sort_by_column(2);
+        assert_eq!(a.rows, vec![(0, 0), (0, 1), (0, 2)]);
+        assert!(a.pending_edit());
+        assert_eq!(a.selected, Some(1));
+        assert!(!a.dirty);
+        assert_eq!(a.store.as_ref().unwrap().project, before);
+        let t = &mut a.store.as_mut().unwrap().project.tables[0];
+        let mut live = t.entries[0].clone();
+        live.id = 4;
+        let mut deleted = live.clone();
+        deleted.id = 5;
+        deleted.deleted = true;
+        t.entries.extend([live, deleted]);
+        a.duplicate_mode = 2;
+        a.refresh();
+        assert_eq!(a.rows, vec![(0, 0), (0, 3)]);
     }
     #[test]
     fn filtering_retains_hidden_selection_and_draft() {

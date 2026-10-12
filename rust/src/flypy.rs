@@ -41,6 +41,7 @@ pub fn parse(text: &str, relative_path: &str) -> Result<Table> {
             fixed: raw.contains("#固"),
             deleted: raw.contains("#删"),
             source_line: index + 3,
+            source_path: String::new(),
             weight: None,
         });
     }

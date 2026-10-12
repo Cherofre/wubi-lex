@@ -129,8 +129,12 @@ fn run() -> Result<()> {
             } else {
                 installation::windows_targets()
             };
-            let (path, plan) =
-                installation::prepare(&mut store, &lex::write(&preview.entries)?, &sources)?;
+            let (path, plan) = installation::prepare_supported(
+                &mut store,
+                &lex::write(&preview.entries)?,
+                &sources,
+                args.iter().any(|a| a == "--exclude-phrases"),
+            )?;
             if !preview.excluded.is_empty() {
                 store.export_batch(
                     vec![(
@@ -147,6 +151,25 @@ fn run() -> Result<()> {
             let mut store = Store::open(&PathBuf::from(&args[1]))?;
             println!("{}", installation::exercise(&mut store, &args[2])?);
         }
+        Some("install-system" | "restore-system") => {
+            anyhow::ensure!(
+                args.len() == 4 && args[3] == "--confirm",
+                "install-system / restore-system <root> <plan-path> --confirm；会修改系统词库并请求管理员授权"
+            );
+            let mut store = if args[0] == "restore-system" {
+                Store::system_recovery(&PathBuf::from(&args[1]))?
+            } else {
+                Store::open(&PathBuf::from(&args[1]))?
+            };
+            println!(
+                "{}",
+                wubilex_rust::system_install::run(
+                    &mut store,
+                    &args[2],
+                    args[0] == "restore-system"
+                )?
+            );
+        }
         Some("project-check") => {
             let p = Store::open(&PathBuf::from(args.get(1).context("project-check <root>")?))?;
             println!(
@@ -160,7 +183,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip]\ninstall-rehearse <root> <plan-path>"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

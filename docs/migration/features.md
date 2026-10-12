@@ -2,13 +2,15 @@
 
 状态规则：`旧版已实现/待验` 表示源码存在；`历史移除` 表示默认运行链不存在；`Rust 待实现`、`自动验证`、`UI 验证`独立记录。未运行的验收不能记为通过。
 
+2026-10-12 / 0.3.0：新增明确确认的 Windows 管理员安装与还原、独立新建码表、跨表批量复制/移动、来源保留、表头显示排序；修复删除记录进入重码及编辑整表写出校验。临时目标/逻辑验证通过，真实系统与鼠标验收待做。详细见 `editor-audit.md`、`system-installation.md`。
+
 | 原功能 | 原源码位置 | 依赖资源 | Rust 位置/计划 | 验收方法 | 当前状态 |
 |---|---|---|---|---|---|
 | 86/98/091/092/新世纪/小鹤/郑码/表形码多版本目录 | lib/app/lexNetContents.aardio:getTable；dlg/dict/lex.aardio | 36 个真实公共下载文件；名称和版本源自源码目录 | gui.rs 原有词库；resources/manifest.json | 下载解压哈希、名称、记录数、选择导入 | Rust 36 份真实词库已下载并验证；离线目录与导入已实现；点击验收待做 |
 | 本地/网络浏览、下载、更新 | lib/app/lexContents.aardio；lexNetContents.aardio | HTTP index.json、lex.lzma、AppData 工作词库 | storage.rs；gui.rs；tools/fetch_original_resources.py | 下载解压校验，离线错误，工作副本 | 本地导入和浏览已实现；构建下载已验证；GUI 在线更新待实现 |
 | 复制独立 .lex 文件 | lib/app/lexContents.aardio:copyByIndex；dlg/dict/lex.aardio | 原 .lex | storage.rs:copy_table；gui.rs | 编辑副本后原件 SHA 不变，写入路径不同 | Rust 自动验证通过；真实点击待验 |
 | .lex 读写、候选、权重、编辑 | lib/wubi/lexFile.aardio:addFile/saveLex；dlg/dict/wordWeight.aardio | imscwubi 文件、word-weight.lzma | lex.rs；operations.rs；history.rs；gui.rs 编辑器 | lex_probe 逐条解析，顺序/0权重/重复/非BMP/坏文件 | Rust 36 库 4,645,654 条往返通过；编辑逻辑与同码重排/无关权重/无操作保护已测；自动/显式权重可选；额外权重库未提供，UI 待验 |
-| 系统安装与恢复 | lib/tsfUtil.aardio；dlg/dict/lex.aardio | System32/SysWOW64 IME 文件、ACL/TSF | installation.rs；jobs.rs；gui.rs；后续权限集成 | 临时根目录预览、备份、替换、回滚；不改本机 | Rust installation.rs 只读预览/备份/副本演练与故障回滚已实现并自动验证；真实系统安装/权限/短语迁移及 UI 待验 |
+| 系统安装与恢复 | lib/tsfUtil.aardio；dlg/dict/lex.aardio | System32/SysWOW64 IME 文件、ACL/TSF | installation.rs；system_install.rs/ps1；jobs.rs；gui.rs | 同一执行器临时目标安装/恢复/权限/冲突；不改本机 | Rust 只读预览、管理员安装/还原入口、原件/权限备份与故障恢复已实现；临时目标与拒写 DACL 验证通过；真实 UAC/系统目标/输入生效、完整短语迁移及 UI 待验 |
 | 短语、特殊字符数组与多行文本 | lib/wubi/phrase.aardio；dlg/dict/phrase.aardio | mschxudp v1/v2、日期变量 | phrase（后续） | 二进制/文本往返、$[]、次序、UTF16 | 旧版实现；Rust 待实现，不能仅当普通 .lex |
 | 智能造词、空码补词、郑码/表形码算法 | lib/wubi/lexFile.aardio:combine/combineZhengma/combineBxm；dlg/dict/lex.aardio | 单字全码、词频/流行词来源 | algorithms.rs；gui.rs 反查 | 2/3/4+字词，缺字、非空码不写 | Rust 基础算法和给定词列表补空码自动验证；在线词频/智能筛选尚未迁移 |
 | 文本方向、一行多码/多词、CSV、JSON、LZMA | lib/wubi/lexFile.aardio:addText/getTableData；lib/app/lexContents.aardio:addFile | UTF16/UTF8/旧编码 | formats.rs；gui.rs 导入/导出 | 格式矩阵、百分号空白转义、权重往返 | Rust 基本方向、多码/多词、CSV/JSON/LZMA、UTF16 已测；极点/YAML/INI 全变体、反向带权重待补；GBK 显式导入选择已接入；旧变体仍待验证 |
@@ -19,14 +21,14 @@
 | 超级热键 | lib/app/hotkey.aardio；README；默认入口未 import | 历史配置代码 | 不恢复默认加载 | 查运行调用链 | 历史移除：保留历史文件；替代 ImTip |
 | 英文/五笔/拼音及双拼方案 | main.aardio；lib/tsfInput.aardio；lib/ui/doublePinyinMenu.aardio | TSF/注册表 | windows（后续） | 方案枚举、安装预览、临时 hive 回滚 | 旧版实现；Rust 待实现 |
 | 帮助/字根资源 | dlg/help/*.aardio；lib/wubi/table.aardio | 网络 etymon/*.jpg；源码文本 | resources + GUI | 来源/许可证、版本逐项检查 | 旧版实现；Rust 待实现 |
-| 多表项目导入/分类/搜索/编辑/持久化 | lib/wubi/xhyxProject.aardio；dlg/dict/flypy.aardio | txt、旧 project JSON、.flypy-manager.json | model.rs/flypy.rs/storage.rs/gui.rs | Python 契约差分；保存重开、源目录持久化 | Rust 12 表/158,256 条实际数据差分通过；旧 JSON 独立导入已测；分类/重码/来源/表属性已接入；全部旧排序选项与真实点击待验 |
+| 多表项目导入/分类/搜索/编辑/持久化 | lib/wubi/xhyxProject.aardio；dlg/dict/flypy.aardio | txt、旧 project JSON、.flypy-manager.json | model.rs/flypy.rs/storage.rs/editor.rs/gui.rs | Python 契约差分；保存重开、源目录持久化 | Rust 12 表/158,256 条实际数据差分通过；旧 JSON 独立导入已测；分类/重码/来源/表属性已接入；0.3.0 新建空表、跨表复制/移动及显示排序状态/保存/撤销回归通过；真实点击待验 |
 | #固/#删与用户合并 | xhyxProject.aardio:mergeUserTable | 用户文本副本 | flypy.rs:merge_user；gui.rs | 契约统计及逐项记录相等 | Rust 合成用户合并差分通过；UI 待验 |
 | 首选/上移/下移/顶部/候选顺序 | xhyxProject.aardio:moveEntry；flypy.aardio | 稳定条目身份 | flypy.rs；gui.rs | 排序后身份保持、导出候选顺序 | Rust 自动验证通过；真实点击待验 |
 | 未保存草稿提示/关闭保护/筛选恢复 | dlg/dict/flypy.aardio | 内存草稿与项目状态 | gui.rs | 应用/放弃/取消、筛选隐藏选择、冲突不清 dirty | Rust 状态逻辑测试通过；真实弹窗路径待验 |
 | 大词库虚拟行与热查询 | dlg/dict/flypy.aardio:vlistview | 全内存项目 | gui.rs:show_rows，250ms 延迟 | 十万行滚动、延迟检索、不截断查询 | Rust 可见行、延迟查询及后台数据作业已实现；16万行合成前缀约8ms/重码约59ms；查询非后台，真实滚动待验 |
 | ymy/hhh 短码锚点及完整编码 | xhyxProject.aardio:toWubiText；tools/flypy_contract.py | 合成项目、原始实际词库只读 | flypy.rs + lex.rs | 现有契约、lex_probe、完整编码权重 | Rust 实际数据确认 ymy→有没有、hhh→哈哈哈；自动验证通过 |
 | 简繁转换、GB2312/词长精简、一字一码、一码一词 | dlg/dict/lex.aardio:createMenuItems、ddSimplized/ddSimplified/ddUnique；lexFile.aardio | string.conv、当前词库 | 后续词库操作模块；当前 formats 不等同这些功能 | 合成变体/碰撞样例；变更预览与回退；候选/权重保留 | 本次补查新增独立条目：旧版有实现，运行待验；Rust 待实现 |
-| 重新计算权重、出简后出全、首选单字/词组 | dlg/dict/lex.aardio:1055-1167；lexFile.aardio:sort/loadWordWeight | 当前候选及词频库 | 后续显式调频操作，区别于普通编辑排序 | 未选编码权重不变；目标组与旧算法逐项比对 | 旧版有实现，运行待验；Rust 普通移动存在整表重算问题，待修；原调频菜单待迁移 |
+| 重新计算权重、出简后出全、首选单字/词组 | dlg/dict/lex.aardio:1055-1167；lexFile.aardio:sort/loadWordWeight | 当前候选及词频库 | 后续显式调频操作，区别于普通编辑排序 | 未选编码权重不变；目标组与旧算法逐项比对 | 旧版有实现，运行待验；Rust 普通移动整表重算问题已在 0.2.0/0.2.1 修复，同完整编码组赋权与无关权重保留已测；原显式调频菜单待迁移 |
 | 编码/重码等词库统计、分离系统短语与 z 键短语 | dlg/dict/lex.aardio:965-1023、1240；lexFile.aardio:statistics/removePhrase/removeFromSystemPhrase | 当前词库、系统短语只读快照 | 后续统计/phrase 模块 | 逐项计数、分离前后记录守恒、系统只读快照 | 旧版有实现，运行待验；Rust 待实现 |
 
 ## 资源账本
@@ -43,7 +45,7 @@
 
 | 未完成能力 | 具体原因 / 下一步 | 过渡方案 |
 |---|---|---|
-| 真实系统安装、备份恢复 | 只读计划、工作目录备份及副本应用/回滚已实现并自动验证；ACL、短语兼容及 TSF 生命周期仍待 Windows 集成 | 继续旧版真实安装；Rust 只提供明确标识的安装预览与副本演练，不替换本机系统词库 |
+| 真实系统安装验收与完整短语迁移 | 管理员安装/原件还原已实现，同一执行器临时目标与 ACL 恢复已测；真实 UAC/TrustedInstaller 目标/Windows 输入候选及短语协议待验或待补 | Rust 提供明确确认的安装入口，短语编码默认阻止或明确排除并存报告；开发不替换本机系统词库；完整短语仍使用旧版 |
 | 短语、特殊数组、日期变量 | mschxudp v1/v2 是独立协议，普通 lex 不能表达；需专用解析器及变量展开差分测试 | 保留旧短语编辑器；不在 Rust 放无效入口 |
 | 托盘、全局热键、切换与原设置 | Win32/TSF/注册表集成尚未实施，现有 Ctrl+S 只是窗口内快捷键 | 使用旧版托盘、热键与设置；两程序并存 |
 | 英文/五笔/拼音、双拼方案 | 方案枚举、注册表安装/撤销与 TSF 配置未迁移 | 继续旧版菜单或 Windows 输入法设置 |
@@ -54,6 +56,13 @@
 | 整项目崩溃一致性 | 事务日志、校验提交点、未完成事务启动回滚及外部冲突保护已实现并自动验证；真实断电/磁盘故障待验 | 保留全部唯一备份与日志；遇到外部冲突拒绝覆盖并保留现场，提供完整快照恢复 |
 
 最新验证证据见 `verification.md` 和 `verification.json`。完整日用迁移尚未完成。
+
+## 0.3.0 编辑与安装结果（2026-10-12）
+
+- 常用编辑：新建 txt/lex 表、跨表批量复制/移动、来源/原行/标记/权重保留、撤销/重做/保存重开；表头显示排序不改变候选数据，删除条目退出重码结果；无效草稿/新增在修改项目前验证整表能写出。
+- 系统流程：生成计划后明确确认并请求管理员授权，校验执行器/计划/候选/原件，只允许系统 CHS lex 目标。原件与 ACL 先备份，独占写入、权限恢复、失败恢复及明确还原；输入法重新加载依赖用户注销登录。
+- 临时目标：两文件安装/还原、逐文件写后故障、拒写权限下授权/恢复、外部冲突拒绝覆盖、候选缺失/项目损坏仍可还原、越界/执行器变更拒绝；真实主机未改。
+- 尚未完成：实际 UAC/系统输入验收、全流程鼠标/滚动/文件选择器验收、完整系统短语转换，以及原版清洗/调频/统计/网络/图解/Windows 集成等清单剩余项。
 
 ## 第二轮评估与用户意见（2026-10-09）
 

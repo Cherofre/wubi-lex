@@ -24,6 +24,48 @@ pub struct Plan {
     pub targets: Vec<Target>,
     pub real_installation: bool,
     pub phrase_review_required: bool,
+    #[serde(default)]
+    pub phrase_excluded_count: usize,
+}
+/// Mirrors the retained key-name compatibility check; z codes require the
+/// separate Windows phrase protocol and cannot be installed as ordinary lex.
+pub fn phrase_codes(entries: &[crate::model::Entry]) -> std::collections::HashSet<String> {
+    let mut groups = std::collections::HashMap::<&str, Vec<&crate::model::Entry>>::new();
+    for e in entries.iter().filter(|e| !e.deleted) {
+        groups.entry(&e.code).or_default().push(e);
+    }
+    groups
+        .into_iter()
+        .filter_map(|(code, rows)| {
+            if code.contains('z') {
+                return Some(code.to_string());
+            }
+            let key = code.len() == 4 && code.bytes().all(|c| c == code.as_bytes()[0]);
+            if !key {
+                return None;
+            }
+            let (mut common, mut rare, mut word) = (0, 0, false);
+            for e in &rows {
+                if e.word.chars().count() == 1 {
+                    let (bytes, _, errors) = encoding_rs::GBK.encode(&e.word);
+                    let gb2312 = !errors
+                        && (e.word.is_ascii()
+                            || (bytes.len() == 2
+                                && (0xa1..=0xf7).contains(&bytes[0])
+                                && (0xa1..=0xfe).contains(&bytes[1])));
+                    if gb2312 {
+                        common += 1;
+                    } else if word {
+                        rare += 1;
+                    }
+                } else {
+                    word = true;
+                }
+            }
+            ((common > 0 && common + rare > 4 && rows.len() >= 9) || (common == 0 && rare > 0))
+                .then(|| code.to_string())
+        })
+        .collect()
 }
 pub fn windows_targets() -> Vec<PathBuf> {
     let win = std::env::var_os("WINDIR")
@@ -45,30 +87,64 @@ pub fn windows_targets() -> Vec<PathBuf> {
     .collect()
 }
 pub fn prepare(store: &mut Store, candidate: &[u8], sources: &[PathBuf]) -> Result<(String, Plan)> {
+    prepare_supported(store, candidate, sources, false)
+}
+pub fn prepare_supported(
+    store: &mut Store,
+    candidate: &[u8],
+    sources: &[PathBuf],
+    exclude_phrases: bool,
+) -> Result<(String, Plan)> {
     let entries = lex::read(candidate)?;
     ensure!(!entries.is_empty(), "不能安装空词库");
+    let codes = phrase_codes(&entries);
+    let excluded: Vec<_> = entries
+        .iter()
+        .filter(|e| codes.contains(&e.code))
+        .cloned()
+        .collect();
+    let supported: Vec<_> = entries
+        .iter()
+        .filter(|e| !exclude_phrases || !codes.contains(&e.code))
+        .cloned()
+        .collect();
+    ensure!(!supported.is_empty(), "排除短语编码后没有可安装词条");
+    let bytes = if exclude_phrases {
+        lex::write(&supported)?
+    } else {
+        candidate.to_vec()
+    };
     let id = uuid::Uuid::new_v4().to_string();
     let base = format!("installation-sandbox/{id}");
     let mut plan = Plan {
         version: 1,
         id,
         candidate: format!("{base}/candidate.lex"),
-        candidate_sha256: hash(candidate),
-        records: entries.len(),
+        candidate_sha256: hash(&bytes),
+        records: supported.len(),
         targets: vec![],
         real_installation: false,
-        phrase_review_required: entries
-            .iter()
-            .any(|e| e.code.starts_with('z') || e.code.len() == 1),
+        phrase_review_required: !exclude_phrases && !excluded.is_empty(),
+        phrase_excluded_count: if exclude_phrases { excluded.len() } else { 0 },
     };
-    let mut writes = vec![(plan.candidate.clone(), candidate.to_vec())];
+    let mut writes = vec![(plan.candidate.clone(), bytes)];
+    if exclude_phrases && !excluded.is_empty() {
+        writes.push((
+            format!("{base}/phrase-excluded.json"),
+            serde_json::to_vec_pretty(&excluded)?,
+        ));
+    }
     for (i, source) in sources.iter().enumerate() {
         let bytes = fs::read(source)?;
         lex::read(&bytes)?;
         let snapshot = format!("{base}/original/{i}.lex");
         let trial = format!("{base}/targets/{i}.lex");
         plan.targets.push(Target {
-            source: source.to_string_lossy().into(),
+            source: source
+                .canonicalize()?
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .into(),
             sha256: hash(&bytes),
             snapshot: snapshot.clone(),
             trial: trial.clone(),
@@ -160,6 +236,33 @@ fn exercise_with_hook(
 mod tests {
     use super::*;
     use crate::model::Entry;
+    #[test]
+    fn phrase_boundary_is_explicit_and_single_letter_codes_remain_supported() {
+        let entries = vec![
+            Entry::new("a", "工"),
+            Entry::new("abz", "特殊"),
+            Entry::new("zzzz", "短语"),
+            Entry::new("aaaa", "多字词"),
+            Entry::new("aaaa", "𠀀"),
+        ];
+        let codes = phrase_codes(&entries);
+        assert!(!codes.contains("a"));
+        assert!(codes.contains("abz"));
+        assert!(codes.contains("aaaa"));
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        let candidate = lex::write(&entries).unwrap();
+        let (_, blocked) = prepare(&mut s, &candidate, &[]).unwrap();
+        assert!(blocked.phrase_review_required);
+        let (_, plan) = prepare_supported(&mut s, &candidate, &[], true).unwrap();
+        assert!(!plan.phrase_review_required);
+        assert_eq!(plan.phrase_excluded_count, 4);
+        assert_eq!(
+            lex::read(&fs::read(s.resolve(&plan.candidate).unwrap()).unwrap()).unwrap()[0].code,
+            "a"
+        );
+        assert_eq!(candidate, lex::write(&entries).unwrap());
+    }
     #[test]
     fn rehearsal_and_failure_never_modify_original_target() {
         for failure in [false, true] {

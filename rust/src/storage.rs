@@ -33,6 +33,11 @@ pub struct BackupPreview {
     pub restorable: bool,
 }
 impl Store {
+    /// System rollback must remain available even when project.json is corrupt.
+    /// This shell never loads or saves project state.
+    pub fn system_recovery(root: &Path) -> Result<Self> {
+        Self::recovery_shell(root)
+    }
     fn read_backup(&self, path: &str) -> Result<(Vec<u8>, bool)> {
         let parts: Vec<_> = path.split('/').collect();
         ensure!(
@@ -419,6 +424,7 @@ impl Store {
                         .as_u64()
                         .unwrap_or((table.entries.len() + 3) as u64)
                         as usize,
+                    source_path: item["sourcePath"].as_str().unwrap_or("").into(),
                     weight: if item["weight"].is_null() {
                         None
                     } else {

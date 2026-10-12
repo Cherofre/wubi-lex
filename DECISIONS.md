@@ -2,6 +2,13 @@
 
 ## Active Decisions
 - Status: active
+- Date: 2026-10-12
+- Decision: Implement the user-authorized actual Windows installation entry with a SHA-verified embedded Windows PowerShell 5.1 helper, fixed CHS lex target allowlist, explicit UI/CLI confirmation and UAC, original-byte/ACL backups, exclusive target writes, automatic best-effort failure rollback and explicit restore. Use the same helper in temporary-target tests; do not replace this host's system lexicons during development.
+- Reason: User asked to proceed with the install/edit workflow. File and ACL restoration must be testable before host acceptance; an embedded helper preserves the existing dependency/runtime boundary. Windows reload uses user sign-out/login rather than automatic service/process changes.
+- Alternatives considered: Unchecked elevated script files, silently overwriting system phrases, automatic IME process/service restart, installer testing against the host; rejected because they expand privileged effects or destroy user data.
+- Consequences / follow-up: Full system phrase protocol remains unimplemented; incompatible phrase groups default to refusal or explicit exclusion with a complete report. Windows system installation and input behavior still require real acceptance. Normal edits/exports stay under workspace; actual system writes occur only through the explicit installation entry. New table/transfer/view-sort edits are reversible and preserve provenance; old advanced cleanup/frequency/statistics remain in scope.
+
+- Status: active
 - Decision: Use local candidate rank as the main editor affordance; isolate priority changes by full code for lex or existing three-code group for Flypy, exchange only group slots, retain raw weight editing and physical Flypy row moves in advanced sections.
 - Reason: User asks to avoid difficult numeric weight editing without affecting other words. Same-group displaced candidates necessarily change rank; unrelated codes/deleted records/tables keep their data. This also preserves original anchor and table-priority contracts.
 - Alternatives considered: Global weight normalization, hiding weights entirely, merging cross-table priorities; rejected as unnecessary changes to unrelated data or original rules.

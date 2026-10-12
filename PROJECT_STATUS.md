@@ -1,18 +1,20 @@
 # Project Status
 
 ## Current Snapshot
-- Last Updated: 2026-10-10
-- Phase: Rust 0.2.1 scoped candidate-priority UX; full daily-use replacement incomplete
+- Last Updated: 2026-10-12
+- Phase: Rust 0.3.0 Windows installer and editor workflow delivered and portable package verified; full daily-use replacement incomplete
 - Superpowers Phase: executing + contract/fault verification + portable packaging
 - Branch: codex/xhyx-manager
 - Goal: Preserve all original WubiLex capabilities/resources and enhanced Flypy management in a Rust Windows desktop program
-- Current Focus: User reports numeric weight editing is difficult; provide candidate rank/actions that isolate other codes/tables and automate lex group weights
+- Current Focus: 2026-10-12 user authorized Windows installation implementation and lexicon-editor completeness review/fixes; development must preserve host system lexicons.
 - Superpowers Spec: user migration scope; docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 0.2.1 priority controls delivered; no-op/other-group isolation/save/reopen/undo and packaged exe verified; true mouse/system input acceptance remains pending
+- Current Task: 0.3.0 implementation, temporary-target installation/ACL/rollback, 56 tests, release corpus/real Flypy/package and native-capture checks complete. Computer-use list_apps still fails with app-server os error 3; real interaction/system acceptance remains pending.
+- Latest Review: 2026-10-12: 56 regular Rust tests pass, Clippy clean, old Python 25 pass/1 skip; public 36 libraries/4,645,654 records and real Flypy 12 tables/158,256 records differential passes with unchanged inputs. Final package integrity, explicit installation confirmation guard, roundtrip/recovery and native 1400x850 capture pass. Real UAC/TrustedInstaller/input/mouse acceptance remains false. Remaining original tools and transaction cleanup stay in NEXT_ACTIONS.md.
 
 ## Resume Here
-- 0.2.1: candidate priority buttons, ordinal placement and local group preview; raw weights advanced. Scoped slot rotation keeps other rows untouched; lex exact full code only, Flypy local three-code group, existing cross-table/anchor rules retained. Stable selection, undo and saving regression covered. Current 45 regular Rust tests pass; performance evidence remains the previous explicitly run measurement.
+- 0.3.0: new table, cross-table transfer with source provenance, display-only sorting, deleted duplicate exclusion, whole-table editor validation; Windows explicit administrator install/restore with checked embedded helper, target allowlist, original/ACL backups and independent rollback. 56 regular tests / Clippy / old 25 pass + 1 skip; temporary two-target/fault/denied-ACL/conflict/candidate-loss/corrupt-project rollback tested. No real host system lexicons written, UAC and actual input not accepted. See docs/migration/editor-audit.md and system-installation.md.
+- 0.2.1: candidate priority buttons, ordinal placement and local group preview; raw weights advanced. Scoped slot rotation keeps other rows untouched; lex exact full code only, Flypy local three-code group, existing cross-table/anchor rules retained. Stable selection, undo and saving regression covered. That slice had 45 regular Rust tests; performance evidence remains the previous explicitly run measurement.
 - Main repository is `wubi-lex-xhyx`; initial chat cwd `flypy-table-manager` remains prototype/read-only personal data source. Its existing untracked files are preserved. Old Aardio/default.aproj/main.aardio unchanged; no remote push.
 - 0.2.0 implements ordinary lex full-code reorder without unrelated weight changes or boundary side effects; valid new-record modal and automatic/explicit weights; categories/duplicate/source/table properties; batch marker actions, bounded patch undo/redo; selection stays bound to file/entry.
 - Background import/copy/merge/save/export/preview/recovery/rehearsal with progress and safe-stage cancellation. Queries still use UI delayed refresh: 160,000 synthetic rows measured in release: prefix 7.971ms, duplicates 58.506ms. These are one machine measurement, not real scrolling acceptance.
@@ -20,13 +22,14 @@
 - OS file locks serialize workspace writes and hold startup recovery/read together; active-writer and lock-release regression passed. Runtime minimum Rust 1.89; no dependency added.
 - Cross-file project/export transaction stages validated bytes and unique old backups before immutable journal; checksum marker commits. Restart rolls back unfinished journal only if target hashes match old/new. Faults after each of 3 replacements and external-conflict preservation tested. Logs/stages remain for diagnosis; no automated space cleanup yet.
 - Backup catalog shows age/reason/target plus background content preview and SHA-256 for new backups. Complete snapshot recovery works even if project.json is corrupt, preserves corrupt current bytes in a new backup; checksum corruption refuses recovery.
-- Installation preview reads Windows targets and writes only root/installation-sandbox. Candidate/original hashes, plan, unique backups, temporary-copy apply/rollback success and post-apply fault tested. No real host system lexicons written. Permissions, phrase migration and actual installer remain pending.
-- Rust 45 regular tests pass, 1 explicitly invoked release measurement passes; old tests 25 pass / 1 Aardio-runner skipped. Clippy clean. Current release corpus/package evidence is in docs/migration/verification.json and package-validation.json.
+- Installation preparation reads Windows targets and writes only root/installation-sandbox. 0.3.0 adds explicitly confirmed UAC installation/restoration with original/ACL backup and temporary-target verification; real host was not written. Phrase conversion remains pending; default refusal or explicit exclusion/report, and user sign-out/login for reload.
+- Rust 56 regular tests pass, 1 performance measurement ignored this round; previous explicitly invoked release measurement retained as history. Old tests 25 pass / 1 Aardio-runner skipped. Clippy clean. Corpus/package evidence is in docs/migration/verification.json and package-validation.json.
 - Resource corpus: 36 real public lexicons / 4,645,654 records; actual Flypy 12 tables / 158,256 records. 163,268 Wubi rows are text preview, binary 75,310 because 87,958 unsupported long/special rows remain in project/text/report. Anchors ymy/hhh kept.
 - Native UI rendering is captured; real click/close/scroll/file-dialog acceptance still blocked by computer-use app-server launch os error 3. State tests/screenshots cannot imply full acceptance.
-- Final verified ZIP: WubiLex-Rust-0.2.1-preview-20261010-095716-efb51a54.zip (56719319 bytes; 378 files; archive SHA-256 2723b38bb715282d1f4ed4a88b21e17bda4598cf1ac439b7f3f305fb80f1c790). Packaged exe tested exact lex group weights and Flypy anchor change with unrelated candidates/weights and original bytes preserved, save/reopen, batch export/recovery/sandbox rollback/public resource hashes and selected-priority native capture. Real interaction acceptance remains false.
+- Final verified ZIP: dist/WubiLex-Rust-0.3.0-preview-20261012-161620-f5891483.zip (56819261 bytes; 380 files; archive SHA-256 b887d1f695e331f175820b271eae2949bdc1aa5294d66dad2964aa1b11ea47d0). Package exe exact lex group weights/Flypy anchors/unrelated weights/source bytes/save/reopen/batch export/recovery/sandbox rollback/public hashes and unconfirmed installer refusal passed; final native capture in rust/target/package-ui-0.3.0-final.png visually checked. Package workspace empty. Real interaction/system input acceptance remains false.
+- Dirty State: This slice's review/implementation/docs/verification are included in the local delivery commit; no unrelated data changes. Prototype personal files preserved. No remote push or default-entry switch.
 - Portable packaging only public originals/resources/licenses plus empty workspace. New folders never overwrite prior releases. Find current path in rust/target/latest-package.txt. Reuse your whole prior workspace with --root; never replace it with the new empty directory.
-- Remaining old capabilities: actual Windows install/TSF/IME/double-pinyin, phrases/arrays, tray/global hotkeys/settings, diagrams/animations/keyboard/help, network updates, cleanup/frequency/statistics, full legacy format variants and real UI acceptance. Retained in features.md.
+- Remaining old capabilities: actual Windows installation/input acceptance and TSF/IME/double-pinyin, full phrases/arrays, tray/global hotkeys/settings, diagrams/animations/keyboard/help, network updates, cleanup/frequency/statistics, full legacy format variants and real UI acceptance. Retained in features.md.
 
 ## Historical Snapshot (2026-08-19)
 - Last Updated: 2026-08-19

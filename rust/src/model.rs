@@ -9,6 +9,8 @@ pub struct Entry {
     pub fixed: bool,
     pub deleted: bool,
     pub source_line: usize,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source_path: String,
     pub weight: Option<u16>,
 }
 impl Entry {

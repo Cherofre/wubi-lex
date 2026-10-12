@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import uuid
 import zipfile
+import tomllib
 from datetime import datetime
 from pathlib import Path
 
@@ -32,7 +33,8 @@ def package(skip_build: bool = False) -> Path:
         path = ROOT / 'rust/resource-cache' / item['relative_path']
         if not path.resolve().is_relative_to((ROOT / 'rust/resource-cache').resolve()) or item['source_url'] not in public_sources or digest(path) != item['sha256']:
             raise ValueError(f"Resource source/hash mismatch: {item['name']}")
-    name = 'WubiLex-Rust-0.2.1-preview-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
+    version = tomllib.loads((ROOT / 'rust/Cargo.toml').read_text(encoding='utf-8'))['package']['version']
+    name = f'WubiLex-Rust-{version}-preview-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
     out = ROOT / 'dist' / name
     out.mkdir(parents=True, exist_ok=False)
     shutil.copy2(exe, out / exe.name)
@@ -57,7 +59,7 @@ def package(skip_build: bool = False) -> Path:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(original, dest)
     (out / 'docs').mkdir()
-    for name in ('architecture.md', 'features.md', 'verification.md', 'verification.json', 'corpus-validation.json', 'resources.json'):
+    for name in ('architecture.md', 'features.md', 'verification.md', 'verification.json', 'corpus-validation.json', 'resources.json', 'editor-audit.md', 'system-installation.md'):
         original = ROOT / 'docs/migration' / name
         if original.exists():
             shutil.copy2(original, out / 'docs' / name)

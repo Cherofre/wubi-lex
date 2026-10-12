@@ -1551,6 +1551,237 @@ impl App {
             }
         });
     }
+    fn filter_summary(&self) -> Vec<String> {
+        let mut active = vec![];
+        if self.fuzzy {
+            active.push("包含匹配".into());
+        }
+        if self.fixed_only {
+            active.push("仅固顶".into());
+        }
+        if self.deleted_only {
+            active.push("仅删除".into());
+        }
+        if !self.category.is_empty() {
+            active.push(format!("分类：{}", self.category));
+        }
+        match self.duplicate_mode {
+            1 => active.push("候选重码".into()),
+            2 => active.push("完整编码重码".into()),
+            3 => active.push("无候选重码".into()),
+            _ => {}
+        }
+        active
+    }
+    fn reset_query_filters(&mut self) {
+        self.code.clear();
+        self.word.clear();
+        self.fuzzy = false;
+        self.fixed_only = false;
+        self.deleted_only = false;
+        self.category.clear();
+        self.duplicate_mode = 0;
+        self.query_due = None;
+        self.refresh();
+    }
+    fn query_tools(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("编码");
+            let code_changed = ui
+                .add(egui::TextEdit::singleline(&mut self.code).desired_width(90.))
+                .changed();
+            ui.label("词条");
+            let word_changed = ui
+                .add(egui::TextEdit::singleline(&mut self.word).desired_width(140.))
+                .changed();
+            if code_changed || word_changed {
+                self.query_due = Some(Instant::now() + Duration::from_millis(250));
+                ctx.request_repaint_after(Duration::from_millis(250));
+            }
+            if ui.button("查询").clicked() {
+                self.query_due = None;
+                self.refresh();
+            }
+            let before = (
+                self.fuzzy,
+                self.fixed_only,
+                self.deleted_only,
+                self.category.clone(),
+                self.duplicate_mode,
+            );
+            let count = self.filter_summary().len();
+            let mut reset = false;
+            let filter_menu = ui.menu_button(
+                if count == 0 {
+                    "筛选   ".into()
+                } else {
+                    format!("筛选 · {count}   ")
+                },
+                |ui| {
+                    ui.checkbox(&mut self.fuzzy, "包含匹配");
+                    ui.checkbox(&mut self.fixed_only, "仅固顶");
+                    ui.checkbox(&mut self.deleted_only, "仅删除");
+                    ui.separator();
+                    let categories: BTreeSet<_> = self
+                        .store
+                        .as_ref()
+                        .map(|s| {
+                            s.project
+                                .tables
+                                .iter()
+                                .map(|t| t.category.clone())
+                                .filter(|s| !s.is_empty())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    ui.label("分类");
+                    egui::ComboBox::from_id_salt("category")
+                        .selected_text(if self.category.is_empty() {
+                            "全部分类"
+                        } else {
+                            &self.category
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.category, String::new(), "全部分类");
+                            for category in categories {
+                                ui.selectable_value(&mut self.category, category.clone(), category);
+                            }
+                        });
+                    ui.label("重码");
+                    let labels = [
+                        "重码不限",
+                        "候选重码（小鹤按三码）",
+                        "完整编码重码",
+                        "无候选重码",
+                    ];
+                    egui::ComboBox::from_id_salt("duplicates")
+                        .selected_text(labels[self.duplicate_mode])
+                        .show_ui(ui, |ui| {
+                            for (i, label) in labels.iter().enumerate() {
+                                ui.selectable_value(&mut self.duplicate_mode, i, *label);
+                            }
+                        });
+                    ui.separator();
+                    if ui.button("重置搜索与筛选").clicked() {
+                        reset = true;
+                        ui.close();
+                    }
+                },
+            );
+            Self::paint_menu_arrow(ui, &filter_menu.response);
+            if reset {
+                self.reset_query_filters();
+            } else if before
+                != (
+                    self.fuzzy,
+                    self.fixed_only,
+                    self.deleted_only,
+                    self.category.clone(),
+                    self.duplicate_mode,
+                )
+            {
+                self.query_due = None;
+                self.refresh();
+            }
+            self.selection_menu(ui);
+            if (!self.code.is_empty() || !self.word.is_empty()) && ui.small_button("重置").clicked()
+            {
+                self.reset_query_filters();
+            }
+        });
+        let active = self.filter_summary();
+        if !active.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.small(active.join(" · "));
+                if ui.small_button("清除筛选").clicked() {
+                    self.reset_query_filters();
+                }
+            });
+        }
+    }
+    fn selection_menu(&mut self, ui: &mut egui::Ui) {
+        let count = self.marked.len();
+        let selection_menu = ui.menu_button(
+            if count == 0 {
+                "选择/操作   ".into()
+            } else {
+                format!("已选 {count} 条   ")
+            },
+            |ui| {
+                if ui
+                    .add_enabled(!self.rows.is_empty(), egui::Button::new("选中当前结果"))
+                    .clicked()
+                {
+                    self.marked = self
+                        .store
+                        .as_ref()
+                        .map(|s| {
+                            self.rows
+                                .iter()
+                                .map(|&(ti, ei)| s.project.tables[ti].entries[ei].id)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    ui.close();
+                }
+                if !self.marked.is_empty() && ui.button("清空批量选择").clicked() {
+                    self.marked.clear();
+                    ui.close();
+                }
+                if !self.marked.is_empty() || self.selected.is_some() {
+                    ui.separator();
+                    for (label, moving) in [("复制到…", false), ("移动到…", true)] {
+                        if ui
+                            .add_enabled(!self.pending_edit(), egui::Button::new(label))
+                            .clicked()
+                        {
+                            if self.marked.is_empty()
+                                && let Some(id) = self.selected
+                            {
+                                self.marked.insert(id);
+                            }
+                            self.transfer_moving = moving;
+                            self.transfer_target.clear();
+                            self.transfer_open = true;
+                            ui.close();
+                        }
+                    }
+                }
+                if !self.marked.is_empty() {
+                    ui.separator();
+                    for (label, action) in [
+                        ("标记删除", "delete"),
+                        ("恢复选中", "restore"),
+                        ("固顶选中", "fixed"),
+                        ("取消固顶", "unfixed"),
+                    ] {
+                        if ui
+                            .add_enabled(!self.pending_edit(), egui::Button::new(label))
+                            .clicked()
+                        {
+                            self.batch_action = Some(action.into());
+                            ui.close();
+                        }
+                    }
+                } else {
+                    ui.small("勾选行首复选框可批量操作");
+                }
+                if self.pending_edit() {
+                    ui.small("先应用或放弃编辑草稿，再修改词条。");
+                }
+            },
+        );
+        Self::paint_menu_arrow(ui, &selection_menu.response);
+    }
+    fn paint_menu_arrow(ui: &egui::Ui, response: &egui::Response) {
+        let center = egui::pos2(response.rect.right() - 9., response.rect.center().y + 1.);
+        let color = ui.style().interact(response).fg_stroke.color;
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![center + egui::vec2(-3., -2.), center + egui::vec2(3., -2.), center + egui::vec2(0., 2.)],
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
     fn tables_ui(&mut self, ctx: &egui::Context) {
         egui::SidePanel::left("table_list")
             .default_width(230.)
@@ -1851,132 +2082,7 @@ impl App {
                     });
             });
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("编码");
-                let a = ui
-                    .add(egui::TextEdit::singleline(&mut self.code).desired_width(100.))
-                    .changed();
-                ui.label("词条");
-                let b = ui
-                    .add(egui::TextEdit::singleline(&mut self.word).desired_width(150.))
-                    .changed();
-                if a || b {
-                    self.query_due = Some(Instant::now() + Duration::from_millis(250));
-                    ctx.request_repaint_after(Duration::from_millis(250));
-                }
-                if ui.button("查询").clicked() {
-                    self.query_due = None;
-                    self.refresh();
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let a = ui.checkbox(&mut self.fuzzy, "包含匹配").changed();
-                let b = ui.checkbox(&mut self.fixed_only, "仅固顶").changed();
-                let c = ui.checkbox(&mut self.deleted_only, "仅删除").changed();
-                if a || b || c {
-                    self.refresh();
-                }
-                if ui.button("显示全部").clicked() {
-                    self.code.clear();
-                    self.word.clear();
-                    self.fixed_only = false;
-                    self.deleted_only = false;
-                    self.category.clear();
-                    self.duplicate_mode = 0;
-                    self.refresh();
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let categories: BTreeSet<_> = self
-                    .store
-                    .as_ref()
-                    .map(|s| {
-                        s.project
-                            .tables
-                            .iter()
-                            .map(|t| t.category.clone())
-                            .filter(|s| !s.is_empty())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let old = (self.category.clone(), self.duplicate_mode);
-                egui::ComboBox::from_id_salt("category")
-                    .selected_text(if self.category.is_empty() {
-                        "全部分类"
-                    } else {
-                        &self.category
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.category, String::new(), "全部分类");
-                        for c in categories {
-                            ui.selectable_value(&mut self.category, c.clone(), c);
-                        }
-                    });
-                let labels = [
-                    "重码不限",
-                    "候选重码（小鹤按三码）",
-                    "完整编码重码",
-                    "无候选重码",
-                ];
-                egui::ComboBox::from_id_salt("duplicates")
-                    .selected_text(labels[self.duplicate_mode])
-                    .show_ui(ui, |ui| {
-                        for (i, l) in labels.iter().enumerate() {
-                            ui.selectable_value(&mut self.duplicate_mode, i, *l);
-                        }
-                    });
-                if old != (self.category.clone(), self.duplicate_mode) {
-                    self.refresh();
-                }
-                if ui.button("选中当前结果").clicked() {
-                    self.marked = self
-                        .store
-                        .as_ref()
-                        .map(|s| {
-                            self.rows
-                                .iter()
-                                .map(|&(ti, ei)| s.project.tables[ti].entries[ei].id)
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                }
-                if ui.button("清空选中").clicked() {
-                    self.marked.clear();
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.label(format!("批量选中 {} 条", self.marked.len()));
-                for (label, moving) in [("复制到…", false), ("移动到…", true)] {
-                    if ui
-                        .add_enabled(
-                            (!self.marked.is_empty() || self.selected.is_some()) && !self.pending_edit(),
-                            egui::Button::new(label),
-                        )
-                        .clicked()
-                    {
-                        if self.marked.is_empty() && let Some(id)=self.selected {self.marked.insert(id);}
-                        self.transfer_moving = moving;
-                        self.transfer_target.clear();
-                        self.transfer_open = true;
-                    }
-                }
-                for (text, action) in [
-                    ("标记删除", "delete"),
-                    ("恢复选中", "restore"),
-                    ("固顶选中", "fixed"),
-                    ("取消固顶", "unfixed"),
-                ] {
-                    if ui
-                        .add_enabled(
-                            !self.marked.is_empty() && !self.pending_edit(),
-                            egui::Button::new(text),
-                        )
-                        .clicked()
-                    {
-                        self.batch_action = Some(action.into());
-                    }
-                }
-            });
+            self.query_tools(ui, ctx);
             ui.separator();
             if self.rows.is_empty() {
                 ui.add_space(25.);
@@ -1984,7 +2090,6 @@ impl App {
             }
             let mut select = None;
             let mut sort = None;
-            ui.label("点击表头切换显示排序；候选顺序由右侧优先级控制。");
             egui::ScrollArea::horizontal()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
@@ -2018,6 +2123,7 @@ impl App {
                                         [width, 24.],
                                         egui::Button::new(format!("{label}{suffix}")),
                                     )
+                                    .on_hover_text("点击切换显示排序；候选顺序由右侧优先级控制。")
                                     .clicked()
                                 {
                                     sort = Some(column);
@@ -2436,6 +2542,39 @@ mod tests {
         a.store.as_mut().unwrap().project.tables.push(table);
         a.refresh();
         a
+    }
+    #[test]
+    fn compact_filter_reset_preserves_draft_selection_order_and_project() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        a.selected_table = Some(0);
+        a.select(1);
+        a.draft.as_mut().unwrap().word = "未应用草稿".into();
+        let before = a.store.as_ref().unwrap().project.clone();
+        a.marked.insert(2);
+        a.code = "不存在".into();
+        a.word = "不存在".into();
+        a.fuzzy = true;
+        a.fixed_only = true;
+        a.deleted_only = true;
+        a.category = "其他分类".into();
+        a.duplicate_mode = 2;
+        a.sort_column = 2;
+        a.sort_descending = true;
+        a.query_due = Some(Instant::now());
+        a.refresh();
+        assert!(a.rows.is_empty());
+        assert_eq!(a.filter_summary().len(), 5);
+        a.reset_query_filters();
+        assert!(a.filter_summary().is_empty());
+        assert!(a.code.is_empty() && a.word.is_empty() && a.query_due.is_none());
+        assert_eq!(a.rows, vec![(0, 1), (0, 2), (0, 0)]);
+        assert_eq!(a.selected_table, Some(0));
+        assert_eq!(a.selected, Some(1));
+        assert_eq!(a.marked, HashSet::from([2]));
+        assert_eq!(a.draft.as_ref().unwrap().word, "未应用草稿");
+        assert!(a.pending_edit() && !a.dirty);
+        assert_eq!(a.store.as_ref().unwrap().project, before);
     }
     #[test]
     fn new_table_add_edit_transfer_save_reopen_and_undo_workflow() {

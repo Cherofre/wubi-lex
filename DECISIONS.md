@@ -3,6 +3,12 @@
 ## Active Decisions
 - Status: active
 - Date: 2026-10-12
+- Decision: Stop automatic portable-folder/ZIP generation during development. The user explicitly wants unfinished features developed and tested before release; package only when the user asks. For the highlighted editor toolbar, keep search always visible, move secondary filters and selection/actions into menus, and show active filter state without permanent disabled button rows.
+- Reason: User says repeated packages are premature and the multi-row controls consume too much list space.
+- Consequences / follow-up: Compile/run development binaries and temporary fixtures for verification; keep prior packages as history, do not overwrite a live package or restart a dirty user session. Compact layout must preserve all prior operations and pending draft identity.
+
+- Status: active
+- Date: 2026-10-12
 - Decision: Implement the user-authorized actual Windows installation entry with a SHA-verified embedded Windows PowerShell 5.1 helper, fixed CHS lex target allowlist, explicit UI/CLI confirmation and UAC, original-byte/ACL backups, exclusive target writes, automatic best-effort failure rollback and explicit restore. Use the same helper in temporary-target tests; do not replace this host's system lexicons during development.
 - Reason: User asked to proceed with the install/edit workflow. File and ACL restoration must be testable before host acceptance; an embedded helper preserves the existing dependency/runtime boundary. Windows reload uses user sign-out/login rather than automatic service/process changes.
 - Alternatives considered: Unchecked elevated script files, silently overwriting system phrases, automatic IME process/service restart, installer testing against the host; rejected because they expand privileged effects or destroy user data.

@@ -30,4 +30,5 @@ Do not push to remote unless the user explicitly asks or project instructions re
 - 小鹤 txt 保留 UTF-8 BOM、两行 config、Tab 正文及 #固/#删；长码/快符不能悄悄丢弃。
 - 输入源只读；编辑写入启动指定根目录中的独立 work 文件；禁止直接写 `.duodb`。
 - 发布只使用 `tools/package_rust.py` 的允许清单，不携带个人词库、配置、密钥。公共下载缓存与 dist 是忽略目录。
+- 开发阶段只实现、编译与验证，不自动生成便携包或 ZIP。只有用户明确要求打包/发布时才运行打包流程；不得将每轮功能或 UI 修改都当作发布节点。
 - 开发验证不得替换本机系统词库；先实现安装预览、临时副本备份与回滚验证。

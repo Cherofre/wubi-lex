@@ -1,6 +1,7 @@
 # Next Actions
 
 ## Now
+- [ ] Use the current debug executable with the user's saved workspace to accept the compact query/filter/selection menus; current 0.3.0 dist still has the old toolbar. Do not auto-package during development; build a portable/ZIP only when user explicitly asks.
 - [ ] Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
 - [ ] Accept real UAC/TrustedInstaller installation and Windows input candidates using a user-selected plan; 0.3.0 installer/restore is implemented and temporary-target/ACL verified. Complete phrase conversion separately; development tests must keep host system lexicons intact.
 - [ ] Complete online browse/download/update, old cleanup/conversion/frequency/statistics and legacy format variants; explicit GBK import is now available. Keep every original feature and source in the matrix.

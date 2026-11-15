@@ -1,12 +1,21 @@
 # Next Actions
 
 ## Now
+- [ ] 用当前 debug 可执行文件 + 用户已有工作目录验收 2026-11-15 的 UI/UX 改进（见 `docs/migration/ui-ux-audit.md`）：导入/更多菜单、范围与匹配数、整行选中、固定宽表头、码表搜索与右键菜单、编辑栏「未应用」徽标、Ctrl+F/Enter。仍不在开发期自动打包，只有用户明确要求才出便携包/ZIP。
 - [ ] Use the current debug executable with the user's saved workspace to accept the compact query/filter/selection menus; current 0.3.0 dist still has the old toolbar. Do not auto-package during development; build a portable/ZIP only when user explicitly asks.
 - [ ] Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
 - [ ] Accept real UAC/TrustedInstaller installation and Windows input candidates using a user-selected plan; 0.3.0 installer/restore is implemented and temporary-target/ACL verified. Complete phrase conversion separately; development tests must keep host system lexicons intact.
 - [ ] Complete online browse/download/update, old cleanup/conversion/frequency/statistics and legacy format variants; explicit GBK import is now available. Keep every original feature and source in the matrix.
 - [ ] Implement original phrase binary/special arrays, diagrams/animations/keyboard/help, TSF/input layouts/double-pinyin, tray/hotkeys/settings; use old version for corresponding functions until accepted.
 - [ ] Design safe committed-stage/log retention cleanup without deleting backup history or any incomplete journal; current transactions retain staging bytes for audit.
+
+## Completed UI/UX Slice (2026-11-15)
+- [x] 走查并记录 24 项 UI/UX 问题与后续建议：`docs/migration/ui-ux-audit.md`。
+- [x] 工具栏 4 行 → 3 行（约省 40px）：导入/更多菜单分组，根目录截断 + 复制，未保存标记与主色保存按钮。
+- [x] 查询区：范围、占位提示、匹配数、统一清除入口；`Ctrl+F` 聚焦搜索、输入框内 Enter 立即查询。
+- [x] 主结果表：最小宽 930→850（默认 1400 窗口不再横向滚动）、固定宽表头 + 绘制排序三角、补「标记」表头、数字右对齐、整行选中高亮。
+- [x] 左侧码表搜索与右键菜单；右侧编辑 Grid 对齐、未应用徽标、主色应用按钮；状态栏错误徽标与已选计数；导出对话框中文化。
+- [x] 无头 UI 渲染测试覆盖 1400×850 / 1080×680；58 项 Rust 测试 / Clippy 通过；新截图 `rust/target/ux-audit/after.png`。
 
 ## Completed Install/Editor Slice (2026-10-12)
 - [x] Executed `docs/migration/2026-10-12-install-editor-plan.md`: Windows confirmed UAC install/restore, hashed embedded helper, fixed target boundary, original/ACL backups, temporary-target fault/ACL/conflict and independent rollback; new table/transfer/provenance/display sorting/deleted duplicates/whole-table editor validation.

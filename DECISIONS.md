@@ -2,6 +2,20 @@
 
 ## Active Decisions
 - Status: active
+- Date: 2026-11-15
+- Decision: Group the top toolbar by task instead of listing every command: keep `新建码表 / 导入 ▾ / 保存项目 / 导出码表 / 恢复备份 / 更多 ▾ / 撤销 / 重做` visible, move import encoding into the import menu and system-install/preview/reopen actions into the more menu. Keep the working root on its own truncated row with a copy action, and surface unsaved state in the title row with a primary-colored save button.
+- Reason: The previous header had 14 controls across two mixed rows; file, edit and system actions were interleaved and wrapped at narrow widths, pushing the list down and hiding hierarchy.
+- Alternatives considered: A menu bar with everything in menus (hides frequent actions), a collapsible advanced panel (still needs a second click for common work), keeping all buttons and only reducing padding (does not fix grouping); rejected.
+- Consequences / follow-up: Menu items must stay reachable without new dependencies and preserve all existing actions and pending-draft guards. New UI is covered by a headless render test at 1400x850 and 1080x680; real mouse acceptance stays pending.
+
+- Status: active
+- Date: 2026-11-15
+- Decision: Make the default 1400px window show the full result table without horizontal scrolling (table minimum width 850 so it fits the ~885px central area), use fixed-width clickable header labels with a painted sort triangle instead of text suffixes, right-align numeric columns, and highlight the whole selected row.
+- Reason: A 930px table minimum forced horizontal scrolling out of the box, hiding the source column; text sort suffixes changed header widths and made columns jump when sorting; numeric columns left-aligned made scanning harder.
+- Alternatives considered: Remembering per-column widths in project state (more state and migration work for little gain now), fitting columns dynamically to content (already rejected earlier because widths jump), dropping the source column (loses provenance); rejected.
+- Consequences / follow-up: Narrow windows below the standard size still fall back to the horizontal scroll area. Column resize/memory and row hover/striping remain follow-ups in `docs/migration/ui-ux-audit.md`.
+
+- Status: active
 - Date: 2026-10-12
 - Decision: Stop automatic portable-folder/ZIP generation during development. The user explicitly wants unfinished features developed and tested before release; package only when the user asks. For the highlighted editor toolbar, keep search always visible, move secondary filters and selection/actions into menus, and show active filter state without permanent disabled button rows.
 - Reason: User says repeated packages are premature and the multi-row controls consume too much list space.

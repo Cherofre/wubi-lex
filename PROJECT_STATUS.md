@@ -1,19 +1,19 @@
 # Project Status
 
 ## Current Snapshot
-- Last Updated: 2026-10-12
-- Phase: Post-0.3.0 compact search/filter/selection UI implemented and native rendering verified; development only, no new packaging
+- Last Updated: 2026-11-15
+- Phase: UI/UX 走查与工具栏/主表布局改进完成，源码态验证通过；未重新打包，未做真实鼠标验收
 - Superpowers Phase: executing + contract/fault verification + portable packaging
 - Branch: codex/xhyx-manager
 - Goal: Preserve all original WubiLex capabilities/resources and enhanced Flypy management in a Rust Windows desktop program
-- Current Focus: User says highlighted search/filter/batch toolbar is cluttered and occupies too much space. Consolidate into compact search row, filter menu and contextual operations; persist user's no-automatic-packaging rule.
+- Current Focus: 用户要求继续推进并检查 UI/UX。按 `docs/migration/ui-ux-audit.md` 落地一批改进：工具栏按任务分组、查询行显示范围与匹配数、表格固定宽表头与整行选中、左侧码表搜索、编辑栏对齐与草稿徽标、状态栏分级、Ctrl+F/Enter 快捷操作、导出对话框中文化。
 - Superpowers Spec: user migration scope; docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: Compact central toolbar complete: one default search row, filter/selection menus, active filter summary/reset, contextual batch actions and header hover guidance. 57 Rust tests / Clippy pass; debug executable built; native capture inspected at rust/target/compact-toolbar-smoke/compact-toolbar.png. No package/ZIP generation and no live user-session restart. Existing computer-use os error 3 remains a real-interaction limitation.
-- Latest Review: 2026-10-12: 56 regular Rust tests pass, Clippy clean, old Python 25 pass/1 skip; public 36 libraries/4,645,654 records and real Flypy 12 tables/158,256 records differential passes with unchanged inputs. Final package integrity, explicit installation confirmation guard, roundtrip/recovery and native 1400x850 capture pass. Real UAC/TrustedInstaller/input/mouse acceptance remains false. Remaining original tools and transaction cleanup stay in NEXT_ACTIONS.md.
+- Current Task: UI/UX 走查见 `docs/migration/ui-ux-audit.md`。工具栏由 4 行降到 3 行（约省 40px），14 个控件收为 8 个主操作 + 2 个菜单；默认 1400 宽窗口主表不再横向滚动（表格最小宽 930→850）；新增无头 UI 渲染测试覆盖 1400×850 与 1080×680。58 项常规 Rust 测试通过、1 项性能测量按设计忽略，Clippy 干净，debug exe 已构建，新截图 `rust/target/ux-audit/after.png`。未生成便携包，未改本机系统词库。
+- Latest Review: 2026-11-15: `cargo test --locked` 58 passed / 1 ignored，`cargo clippy --locked --all-targets -- -D warnings` 通过；旧 Aardio Python 测试未在本轮重跑。真实鼠标点击/滚动/文件选择器与真实 UAC/Windows 输入仍未验收，computer-use os error 3 仍是实际交互限制。
 
 ## Resume Here
-- Latest source-only UI: `rust/src/gui.rs:query_tools`, `selection_menu`, `filter_summary`, `reset_query_filters`. Native view replaces four default rows with one; filter reset preserves pending draft, selected identity/table, marks, display sorting and project bytes. Development exe: `rust/target/debug/WubiLex-Rust.exe`; reuse the user's saved workspace with --root. Current dist 0.3.0 is historical and does not contain this UI change. User explicitly forbids automatic development packaging; see AGENTS.md.
+- UI/UX 第一批：`rust/src/gui.rs` 的 `toolbar`（导入/更多菜单、根目录行、未保存标记）、`query_tools`（范围、占位提示、匹配数、统一清除）、`tables_ui`（固定宽表头、整行高亮、右对齐数字、码表搜索与右键菜单）、右侧编辑栏（Grid 对齐、未应用徽标、主色应用按钮）；辅助函数 `primary_button` / `weak_note` / `warn_note` / `header_cell` / `right_cell`。整改清单与后续建议见 `docs/migration/ui-ux-audit.md`。
 - 0.3.0: new table, cross-table transfer with source provenance, display-only sorting, deleted duplicate exclusion, whole-table editor validation; Windows explicit administrator install/restore with checked embedded helper, target allowlist, original/ACL backups and independent rollback. 56 regular tests / Clippy / old 25 pass + 1 skip; temporary two-target/fault/denied-ACL/conflict/candidate-loss/corrupt-project rollback tested. No real host system lexicons written, UAC and actual input not accepted. See docs/migration/editor-audit.md and system-installation.md.
 - 0.2.1: candidate priority buttons, ordinal placement and local group preview; raw weights advanced. Scoped slot rotation keeps other rows untouched; lex exact full code only, Flypy local three-code group, existing cross-table/anchor rules retained. Stable selection, undo and saving regression covered. That slice had 45 regular Rust tests; performance evidence remains the previous explicitly run measurement.
 - Main repository is `wubi-lex-xhyx`; initial chat cwd `flypy-table-manager` remains prototype/read-only personal data source. Its existing untracked files are preserved. Old Aardio/default.aproj/main.aardio unchanged; no remote push.

@@ -3,18 +3,24 @@
 ## Active Decisions
 - Status: active
 - Date: 2026-11-23
+- Decision: 借鉴 DBeaver 的数据表优先布局及键盘导航，采用 egui_extras 0.33.3 的 TableBuilder，复用虚拟行、列宽拖动、行高亮和滚动定位。词条面板由双击、F2 或编辑按钮打开，项目与系统操作分别进菜单。
+- Reason: 单纯浏览时持续显示编辑面板，压缩了结果区。旧表格只有序号和词条按钮接收选中，自绘列宽也无法调整。可复用组件能够统一这些交互。[DBeaver 数据编辑器](https://dbeaver.com/docs/dbeaver/Data-Editor/) · [egui TableBuilder 源码](https://github.com/emilk/egui/blob/0.33.3/crates/egui_extras/src/table.rs)
+- Consequences / follow-up: 表格显示仍提交既有查询和草稿保护流程，保存继续使用原预览与事务。列宽在当前进程的表格状态内保留。宽度不足时仍可横向滚动。
+
+- Status: active
+- Date: 2026-11-23
 - Decision: 用 [opencc-fmmseg](https://github.com/laisuk/opencc-fmmseg) 的 OpenCC 词典实现单表简繁转换，复用后台作业、预览和批量撤销。只转换有效词条的文本，同码同词碰撞保留全部候选。
 - Reason: [WubiLex](https://github.com/aardio/wubi-lex) 是现有 Rust 迁移的旧版基准；[清风输入法](https://github.com/huanfeng/WindInput) 可供码表输入引擎参考，[深蓝词库转换](https://github.com/studyzy/imewlconverter) 可供其他词库格式核对，[小鹤音形词典](https://github.com/davelet/xiaohe-yinxing-dict) 可供 Rust 查询与 Rime 管理参考。这些项目公开的工作流未覆盖当前小鹤标记、五笔候选顺序和工作副本事务的组合。简繁词组转换可以独立复用，无需维护自建映射词表。
 - Consequences / follow-up: 输出采用 OpenCC 的通用 S2T/T2S 映射。发布时随依赖保留引擎、词典及内置解压代码的许可。微软短语可进一步比对 [PinyinLexTool](https://github.com/mchudie/PinyinLexTool) 的拼音样本，须独立验证五笔文件格式和兼容性。
 
-- Status: active
+- Status: superseded
 - Date: 2026-11-15
 - Decision: Group the top toolbar by task instead of listing every command: keep `新建码表 / 导入 ▾ / 保存项目 / 导出码表 / 恢复备份 / 更多 ▾ / 撤销 / 重做` visible, move import encoding into the import menu and system-install/preview/reopen actions into the more menu. Keep the working root on its own truncated row with a copy action, and surface unsaved state in the title row with a primary-colored save button.
 - Reason: The previous header had 14 controls across two mixed rows; file, edit and system actions were interleaved and wrapped at narrow widths, pushing the list down and hiding hierarchy.
 - Alternatives considered: A menu bar with everything in menus (hides frequent actions), a collapsible advanced panel (still needs a second click for common work), keeping all buttons and only reducing padding (does not fix grouping); rejected.
 - Consequences / follow-up: Menu items must stay reachable without new dependencies and preserve all existing actions and pending-draft guards. New UI is covered by a headless render test at 1400x850 and 1080x680; real mouse acceptance stays pending.
 
-- Status: active
+- Status: superseded
 - Date: 2026-11-15
 - Decision: Make the default 1400px window show the full result table without horizontal scrolling (table minimum width 850 so it fits the ~885px central area), use fixed-width clickable header labels with a painted sort triangle instead of text suffixes, right-align numeric columns, and highlight the whole selected row.
 - Reason: A 930px table minimum forced horizontal scrolling out of the box, hiding the source column; text sort suffixes changed header widths and made columns jump when sorting; numeric columns left-aligned made scanning harder.

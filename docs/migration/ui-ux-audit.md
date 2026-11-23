@@ -1,5 +1,13 @@
 # Rust 版 UI/UX 走查与改进（2026-11-15）
 
+## 2026-11-23 结果表与词条编辑
+
+- 参考 DBeaver 以表格为主的布局和键盘导航，采用与 eframe 同版本的 egui_extras TableBuilder。复用虚拟滚动、列宽拖动、行选中、悬浮提示和键盘滚动定位。 [DBeaver 数据编辑器](https://dbeaver.com/docs/dbeaver/Data-Editor/) · [egui 表格](https://docs.rs/egui_extras/latest/egui_extras/struct.TableBuilder.html)
+- 启动时展开词条表，编辑面板按需打开。新建词条在表格上方，常用导入、保存、导出保留直达入口。候选优先级常用上移、下移和设为首选，任意名次放进折叠区。工作目录显示在底栏。
+- Windows 实际操作使用独立合成工作区。单击、向下键、F2 聚焦词条、输入文字、Ctrl+Enter 应用、Ctrl+S 打开预览并确认保存通过，核对落盘词条。原生截图位于 `rust/target/workflow-ui-25a131d5/`，包含 `before.png`、`final-grid.png`、`final-editor.png`。
+- egui 输入回归覆盖列宽拖动、单击、方向键、空格、F2 和草稿保护；无头布局测试覆盖 1400×850 和 1080×680。大规模真实码表滚动、其他文件对话框与 Windows 输入法安装仍待验收。开发构建未生成便携包。
+- 最终串行回归 61 项通过，1 项性能测量忽略，Clippy 和开发构建通过。并行回归中既有安装演练测试出现一次间歇失败，串行复跑通过，未修改安装模块。
+
 ## 范围与方法
 
 - 范围：Rust 迁移预览 0.3.0 的 egui 界面（`rust/src/gui.rs`）。旧 Aardio 版不在此次范围，仍是完整功能对照。

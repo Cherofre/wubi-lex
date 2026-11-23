@@ -1,7 +1,7 @@
 # Next Actions
 
 ## Now
-- [ ] 用当前 debug 可执行文件 + 用户已有工作目录验收 2026-11-15 的 UI/UX 改进（见 `docs/migration/ui-ux-audit.md`）：导入/更多菜单、范围与匹配数、整行选中、固定宽表头、码表搜索与右键菜单、编辑栏「未应用」徽标、Ctrl+F/Enter。仍不在开发期自动打包，只有用户明确要求才出便携包/ZIP。
+- [ ] 用当前开发版和用户实际码表核对新结果表、窄窗、列宽、大表滚动与导入/导出。合成工作区已经通过单击、方向键、F2、Ctrl+Enter 和 Ctrl+S 保存。只有用户明确要求时才打包。
 - [ ] 用开发版和独立测试目录走查单表右键简繁转换，核对预览、取消、确认后撤销、保存重开；自动测试已覆盖转换及保存链路。
 - [ ] Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
 - [ ] Accept real UAC/TrustedInstaller installation and Windows input candidates using a user-selected plan; 0.3.0 installer/restore is implemented and temporary-target/ACL verified. Complete phrase conversion separately; development tests must keep host system lexicons intact.

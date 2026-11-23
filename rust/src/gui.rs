@@ -1,6 +1,7 @@
 use crate::jobs::{self, Job, Outcome, Worker};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Color32, RichText};
+use opencc_fmmseg::OpenccConfig;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::{
@@ -80,6 +81,7 @@ struct App {
     new_entry_open: bool,
     new_entry: Entry,
     properties_open: bool,
+    word_conversion: Option<(String, Vec<Edit>)>,
     table_alias: String,
     table_category: String,
     preview: Option<delivery::Preview>,
@@ -299,6 +301,7 @@ impl App {
             new_entry_open: false,
             new_entry: Entry::default(),
             properties_open: false,
+            word_conversion: None,
             table_alias: String::new(),
             table_category: String::new(),
             preview: None,
@@ -746,6 +749,13 @@ impl App {
                     self.preview_excluded = false;
                     self.preview_code.clear();
                 }
+                Ok(Outcome::WordConversion(alias, edits)) => {
+                    if edits.is_empty() {
+                        self.message = format!("「{alias}」没有需要转换的词条");
+                    } else {
+                        self.word_conversion = Some((alias, edits));
+                    }
+                }
                 Ok(Outcome::Installation(path, plan)) => {
                     self.install_plan = Some((path, plan));
                     self.install_open = true;
@@ -873,6 +883,22 @@ impl App {
         self.message = format!("已处理 {n} 条，可撤销");
         Ok(())
     }
+    fn apply_word_conversion(&mut self, edits: Vec<Edit>) -> Result<()> {
+        ensure!(!self.pending_edit(), "请先处理编辑草稿");
+        let store = self.store.as_mut().context("项目不可用")?;
+        let count = edits.len();
+        let edit = Edit::Batch(edits);
+        edit.apply_forward(&mut store.project)?;
+        self.history.record(edit);
+        self.dirty = true;
+        if let Some(id) = self.selected {
+            self.select(id);
+        }
+        self.refresh();
+        self.message = format!("已转换 {count} 条，可撤销");
+        Ok(())
+    }
+
     fn transfer_selected(&mut self) -> Result<()> {
         ensure!(!self.pending_edit(), "请先应用或放弃编辑草稿");
         let store = self.store.as_mut().context("项目不可用")?;
@@ -1386,6 +1412,41 @@ impl App {
                     self.properties_open = false;
                 }
             });
+        }
+        if let Some((alias, edits)) = &self.word_conversion {
+            let response = egui::Modal::new(egui::Id::new("word_conversion")).show(ctx, |ui| {
+                ui.heading("简繁转换预览");
+                ui.label(format!(
+                    "「{alias}」将转换 {} 条词条，可撤销。",
+                    edits.len()
+                ));
+                ui.label("保留原编码、权重及重复候选，跳过已标记删除的词条。");
+                for edit in edits.iter().take(8) {
+                    if let Edit::Entry {
+                        before: Some(before),
+                        after: Some(after),
+                        ..
+                    } = edit
+                    {
+                        ui.label(format!("{} → {}", before.word, after.word));
+                    }
+                }
+                ui.horizontal(|ui| {
+                    (
+                        primary_button(ui, !self.pending_edit(), "应用转换").clicked(),
+                        ui.button("取消").clicked(),
+                    )
+                })
+                .inner
+            });
+            if response.inner.0 {
+                let (_, edits) = self.word_conversion.take().unwrap();
+                if let Err(e) = self.apply_word_conversion(edits) {
+                    self.error = format!("{e:#}");
+                }
+            } else if response.inner.1 || response.should_close() {
+                self.word_conversion = None;
+            }
         }
         if let Some(action) = self.batch_action.clone() {
             egui::Modal::new(egui::Id::new("batch_confirm")).show(ctx, |ui| {
@@ -2099,6 +2160,19 @@ impl App {
                                     self.properties_open = true;
                                     ui.close();
                                 }
+                                ui.add_enabled_ui(!self.pending_edit(), |ui| {
+                                    ui.menu_button("简繁转换", |ui| {
+                                        for (label, config) in [
+                                            ("转为简体…", OpenccConfig::T2s),
+                                            ("转为繁体…", OpenccConfig::S2t),
+                                        ] {
+                                            if ui.button(label).clicked() {
+                                                self.start_job(Job::ConvertWords(i, config), ctx);
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                });
                             });
                         }
                     });
@@ -2775,7 +2849,7 @@ impl eframe::App for App {
                 .filter_map(|f| f.path.clone())
                 .collect::<Vec<_>>()
         });
-        if !dropped.is_empty() {
+        if !dropped.is_empty() && self.word_conversion.is_none() {
             self.request(Action::Import(dropped), ctx);
         }
         self.toolbar(ctx);
@@ -2794,12 +2868,14 @@ impl eframe::App for App {
             ctx.request_repaint_after(Duration::from_millis(100));
             return;
         }
-        if !ctx.wants_keyboard_input()
+        if self.word_conversion.is_none()
+            && !ctx.wants_keyboard_input()
             && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Z))
         {
             self.undo(false);
         }
-        if !ctx.wants_keyboard_input()
+        if self.word_conversion.is_none()
+            && !ctx.wants_keyboard_input()
             && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Y))
         {
             self.undo(true);
@@ -3268,6 +3344,39 @@ mod tests {
         assert!(!a.error.is_empty());
         assert_eq!(fs::read(target).unwrap(), b"external");
     }
+    #[test]
+    fn word_conversion_job_waits_for_confirmation_and_save() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        let store = a.store.as_mut().unwrap();
+        store.project.tables[0].entries[0].word = "头发".into();
+        store.save().unwrap();
+        let target = store.resolve("work/a.txt").unwrap();
+        let original = fs::read(&target).unwrap();
+        let ctx = egui::Context::default();
+        a.select(1);
+        a.start_job(Job::ConvertWords(0, OpenccConfig::S2t), &ctx);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while a.worker.is_some() && Instant::now() < deadline {
+            a.poll_job(&ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(a.error.is_empty(), "{}", a.error);
+        let (_, edits) = a.word_conversion.take().expect("应生成简繁预览");
+        assert_eq!(a.draft.as_ref().unwrap().word, "头发");
+        assert!(!a.dirty);
+        a.apply_word_conversion(edits).unwrap();
+        assert_eq!(a.draft.as_ref().unwrap().word, "頭髮");
+        assert!(a.dirty);
+        assert_eq!(fs::read(&target).unwrap(), original);
+        a.undo(false);
+        assert_eq!(a.draft.as_ref().unwrap().word, "头发");
+        a.undo(true);
+        a.store.as_mut().unwrap().save().unwrap();
+        let reopened = Store::open(temp.path()).unwrap();
+        assert_eq!(reopened.project.tables[0].entries[0].word, "頭髮");
+    }
+
     fn run_ui(app: &mut App, size: egui::Vec2) -> Vec<String> {
         let ctx = egui::Context::default();
         let input = egui::RawInput {

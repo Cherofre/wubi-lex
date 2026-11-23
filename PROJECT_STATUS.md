@@ -1,18 +1,19 @@
 # Project Status
 
 ## Current Snapshot
-- Last Updated: 2026-11-15
-- Phase: UI/UX 走查与工具栏/主表布局改进完成，源码态验证通过；未重新打包，未做真实鼠标验收
+- Last Updated: 2026-11-23
+- Phase: 单表简繁转换接入 Rust 编辑器，自动验证通过；真实桌面操作待验收
 - Superpowers Phase: executing + contract/fault verification + portable packaging
 - Branch: codex/xhyx-manager
 - Goal: Preserve all original WubiLex capabilities/resources and enhanced Flypy management in a Rust Windows desktop program
-- Current Focus: 用户要求继续推进并检查 UI/UX。按 `docs/migration/ui-ux-audit.md` 落地一批改进：工具栏按任务分组、查询行显示范围与匹配数、表格固定宽表头与整行选中、左侧码表搜索、编辑栏对齐与草稿徽标、状态栏分级、Ctrl+F/Enter 快捷操作、导出对话框中文化。
+- Current Focus: 先调研 GitHub 可复用项目，再补齐旧版功能。用 opencc-fmmseg 的 OpenCC 词典完成单表后台简繁转换预览，沿用工作副本、撤销/重做和保存流程。
 - Superpowers Spec: user migration scope; docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: UI/UX 走查见 `docs/migration/ui-ux-audit.md`。工具栏由 4 行降到 3 行（约省 40px），14 个控件收为 8 个主操作 + 2 个菜单；默认 1400 宽窗口主表不再横向滚动（表格最小宽 930→850）；新增无头 UI 渲染测试覆盖 1400×850 与 1080×680。58 项常规 Rust 测试通过、1 项性能测量按设计忽略，Clippy 干净，debug exe 已构建，新截图 `rust/target/ux-audit/after.png`。未生成便携包，未改本机系统词库。
-- Latest Review: 2026-11-15: `cargo test --locked` 58 passed / 1 ignored，`cargo clippy --locked --all-targets -- -D warnings` 通过；旧 Aardio Python 测试未在本轮重跑。真实鼠标点击/滚动/文件选择器与真实 UAC/Windows 输入仍未验收，computer-use os error 3 仍是实际交互限制。
+- Current Task: 右键码表可转简体或繁体。预览列出变更数量和示例，确认只改内存，保存才写工作文件。保留编码、权重、标记、顺序、重复候选及原始导入；已删除词条跳过。GitHub 调研记录见 `DECISIONS.md`。
+- Latest Review: 2026-11-23：Rust 1.93 上 `cargo test --locked --offline` 60 项通过、1 项性能测量忽略，Clippy 与 debug 构建通过；旧 Python 契约 25 项通过、1 项跳过。真实鼠标与 UAC/Windows 输入尚未验收。按开发约定未生成便携包。
 
 ## Resume Here
+- 2026-11-23：转换入口在 `rust/src/gui.rs` 码表右键菜单，后台作业在 `jobs.rs`，转换和验证在 `editor.rs`。依赖和内置字典/解压代码的许可已接入原发布清单。
 - UI/UX 第一批：`rust/src/gui.rs` 的 `toolbar`（导入/更多菜单、根目录行、未保存标记）、`query_tools`（范围、占位提示、匹配数、统一清除）、`tables_ui`（固定宽表头、整行高亮、右对齐数字、码表搜索与右键菜单）、右侧编辑栏（Grid 对齐、未应用徽标、主色应用按钮）；辅助函数 `primary_button` / `weak_note` / `warn_note` / `header_cell` / `right_cell`。整改清单与后续建议见 `docs/migration/ui-ux-audit.md`。
 - 0.3.0: new table, cross-table transfer with source provenance, display-only sorting, deleted duplicate exclusion, whole-table editor validation; Windows explicit administrator install/restore with checked embedded helper, target allowlist, original/ACL backups and independent rollback. 56 regular tests / Clippy / old 25 pass + 1 skip; temporary two-target/fault/denied-ACL/conflict/candidate-loss/corrupt-project rollback tested. No real host system lexicons written, UAC and actual input not accepted. See docs/migration/editor-audit.md and system-installation.md.
 - 0.2.1: candidate priority buttons, ordinal placement and local group preview; raw weights advanced. Scoped slot rotation keeps other rows untouched; lex exact full code only, Flypy local three-code group, existing cross-table/anchor rules retained. Stable selection, undo and saving regression covered. That slice had 45 regular Rust tests; performance evidence remains the previous explicitly run measurement.

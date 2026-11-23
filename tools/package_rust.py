@@ -75,11 +75,24 @@ def package(skip_build: bool = False) -> Path:
             source = index / f'{name}-{version}'
             if not source.is_dir():
                 continue
-            notices = [p for p in source.iterdir() if p.is_file() and p.name.upper().startswith(('LICENSE', 'COPYING', 'NOTICE', 'UNLICENSE'))]
+            notices = [
+                p for p in source.iterdir()
+                if p.is_file() and p.name.upper().startswith(
+                    ('LICENSE', 'COPYING', 'NOTICE', 'UNLICENSE', 'THIRD_PARTY_NOTICES')
+                )
+            ]
+            if name == 'opencc-fmmseg':
+                notices.append(source / 'dicts/LICENSE')
             for original in notices:
-                dest = out / 'licenses' / f'{name}-{version}' / original.name
+                dest = out / 'licenses' / f'{name}-{version}' / original.relative_to(source)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(original, dest)
+            if (name, version) == ('opencc-fmmseg', '0.13.0'):
+                # Crates.io 0.13.0 omits the embedded decoder's upstream notices.
+                decoder_notices = out / 'licenses' / f'{name}-{version}' / 'src/zstd'
+                decoder_notices.mkdir(parents=True, exist_ok=True)
+                for filename in ('LICENSE-RUZSTD', 'NOTICE.md'):
+                    shutil.copy2(ROOT / 'rust/licenses' / f'{name}-{version}' / filename, decoder_notices)
     if any((out / 'workspace').iterdir()):
         raise ValueError('Refuse a package containing user workspace files')
     manifest = {p.relative_to(out).as_posix(): digest(p) for p in sorted(out.rglob('*')) if p.is_file()}

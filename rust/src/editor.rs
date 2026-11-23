@@ -1,7 +1,46 @@
 //! Prepare cross-table edits without dropping markers, weights or duplicate candidates.
-use crate::{formats, history::Edit, model::Project, operations};
+use crate::{
+    formats,
+    history::Edit,
+    model::{Project, Table},
+    operations,
+};
 use anyhow::{Context, Result, ensure};
+use opencc_fmmseg::{DictionaryMaxlength, OpenCC, OpenccConfig};
 use std::collections::HashSet;
+
+/// Prepare a whole-table conversion without changing the project or its files.
+pub fn convert_words(
+    table: &Table,
+    config: OpenccConfig,
+    check_cancelled: impl Fn() -> Result<()>,
+) -> Result<Vec<Edit>> {
+    check_cancelled()?;
+    let converter = OpenCC::from_dictionary(DictionaryMaxlength::new()?);
+    let mut output = table.clone();
+    let mut edits = Vec::new();
+    for (index, (before, after)) in table.entries.iter().zip(&mut output.entries).enumerate() {
+        check_cancelled()?;
+        if before.deleted {
+            continue;
+        }
+        let word = converter.convert_with_config(&before.word, config, false);
+        if word != before.word {
+            after.word = word;
+            edits.push(Edit::Entry {
+                table: table.relative_path.clone(),
+                index,
+                before: Some(before.clone()),
+                after: Some(after.clone()),
+            });
+        }
+    }
+    if !edits.is_empty() {
+        formats::write(&output, &table.format)?;
+    }
+    check_cancelled()?;
+    Ok(edits)
+}
 
 pub fn transfer(project: &Project, ids: &HashSet<u64>, target: &str, moving: bool) -> Result<Edit> {
     ensure!(!ids.is_empty(), "请先选择词条");
@@ -78,6 +117,65 @@ mod tests {
         model::{Entry, Table},
         storage::Store,
     };
+
+    #[test]
+    fn word_conversion_keeps_candidate_fields_and_can_be_undone() {
+        for (format, config, word, expected) in [
+            ("flypy", OpenccConfig::S2t, "头发", "頭髮"),
+            ("lex", OpenccConfig::T2s, "頭髮", "头发"),
+        ] {
+            let before = Project {
+                tables: vec![Table {
+                    alias: "测试".into(),
+                    category: "自定义".into(),
+                    relative_path: format!("work/test.{format}"),
+                    format: format.into(),
+                    entries: vec![
+                        Entry {
+                            id: 1,
+                            source_line: 3,
+                            source_path: "原始码表".into(),
+                            fixed: format == "flypy",
+                            weight: (format == "lex").then_some(7),
+                            ..Entry::new("abcd", word)
+                        },
+                        Entry {
+                            id: 2,
+                            weight: (format == "lex").then_some(19),
+                            ..Entry::new("abcd", expected)
+                        },
+                        Entry {
+                            id: 3,
+                            deleted: true,
+                            ..Entry::new("abcd", word)
+                        },
+                    ],
+                    ..Table::default()
+                }],
+                ..Project::default()
+            };
+            let table = &before.tables[0];
+            assert!(convert_words(table, config, || anyhow::bail!("取消")).is_err());
+            let patches = convert_words(table, config, || Ok(())).unwrap();
+            assert_eq!(patches.len(), 1);
+
+            let mut actual = before.clone();
+            let mut converted = before.clone();
+            converted.tables[0].entries[0].word = expected.into();
+            let edit = Edit::Batch(patches);
+            edit.apply_forward(&mut actual).unwrap();
+            assert_eq!(actual, converted);
+            assert!(convert_words(&actual.tables[0], config, || Ok(())).unwrap().is_empty());
+
+            let mut history = History::default();
+            history.record(edit);
+            history.undo(&mut actual).unwrap();
+            assert_eq!(actual, before);
+            history.redo(&mut actual).unwrap();
+            assert_eq!(actual, converted);
+        }
+    }
+
     #[test]
     fn transfer_preserves_fields_order_duplicates_and_undo_after_save() {
         for moving in [false, true] {

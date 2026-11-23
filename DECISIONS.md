@@ -2,6 +2,12 @@
 
 ## Active Decisions
 - Status: active
+- Date: 2026-11-23
+- Decision: 用 [opencc-fmmseg](https://github.com/laisuk/opencc-fmmseg) 的 OpenCC 词典实现单表简繁转换，复用后台作业、预览和批量撤销。只转换有效词条的文本，同码同词碰撞保留全部候选。
+- Reason: [WubiLex](https://github.com/aardio/wubi-lex) 是现有 Rust 迁移的旧版基准；[清风输入法](https://github.com/huanfeng/WindInput) 可供码表输入引擎参考，[深蓝词库转换](https://github.com/studyzy/imewlconverter) 可供其他词库格式核对，[小鹤音形词典](https://github.com/davelet/xiaohe-yinxing-dict) 可供 Rust 查询与 Rime 管理参考。这些项目公开的工作流未覆盖当前小鹤标记、五笔候选顺序和工作副本事务的组合。简繁词组转换可以独立复用，无需维护自建映射词表。
+- Consequences / follow-up: 输出采用 OpenCC 的通用 S2T/T2S 映射。发布时随依赖保留引擎、词典及内置解压代码的许可。微软短语可进一步比对 [PinyinLexTool](https://github.com/mchudie/PinyinLexTool) 的拼音样本，须独立验证五笔文件格式和兼容性。
+
+- Status: active
 - Date: 2026-11-15
 - Decision: Group the top toolbar by task instead of listing every command: keep `新建码表 / 导入 ▾ / 保存项目 / 导出码表 / 恢复备份 / 更多 ▾ / 撤销 / 重做` visible, move import encoding into the import menu and system-install/preview/reopen actions into the more menu. Keep the working root on its own truncated row with a copy action, and surface unsaved state in the title row with a primary-colored save button.
 - Reason: The previous header had 14 controls across two mixed rows; file, edit and system actions were interleaved and wrapped at narrow widths, pushing the list down and hiding hierarchy.

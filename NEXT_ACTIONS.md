@@ -2,10 +2,10 @@
 
 ## Now
 - [ ] 用当前 debug 可执行文件 + 用户已有工作目录验收 2026-11-15 的 UI/UX 改进（见 `docs/migration/ui-ux-audit.md`）：导入/更多菜单、范围与匹配数、整行选中、固定宽表头、码表搜索与右键菜单、编辑栏「未应用」徽标、Ctrl+F/Enter。仍不在开发期自动打包，只有用户明确要求才出便携包/ZIP。
-- [ ] Use the current debug executable with the user's saved workspace to accept the compact query/filter/selection menus; current 0.3.0 dist still has the old toolbar. Do not auto-package during development; build a portable/ZIP only when user explicitly asks.
+- [ ] 用开发版和独立测试目录走查单表右键简繁转换，核对预览、取消、确认后撤销、保存重开；自动测试已覆盖转换及保存链路。
 - [ ] Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
 - [ ] Accept real UAC/TrustedInstaller installation and Windows input candidates using a user-selected plan; 0.3.0 installer/restore is implemented and temporary-target/ACL verified. Complete phrase conversion separately; development tests must keep host system lexicons intact.
-- [ ] Complete online browse/download/update, old cleanup/conversion/frequency/statistics and legacy format variants; explicit GBK import is now available. Keep every original feature and source in the matrix.
+- [ ] Complete online browse/download/update, GB2312/词长精简与去重、显式调频、统计和旧格式变体。简繁转换已接入；旧功能及来源见功能矩阵。
 - [ ] Implement original phrase binary/special arrays, diagrams/animations/keyboard/help, TSF/input layouts/double-pinyin, tray/hotkeys/settings; use old version for corresponding functions until accepted.
 - [ ] Design safe committed-stage/log retention cleanup without deleting backup history or any incomplete journal; current transactions retain staging bytes for audit.
 
@@ -52,6 +52,7 @@
 ## Handoff Notes
 - Start here: `I:\AI\Vibe Coding\wubi-lex-xhyx` on branch `codex/xhyx-manager`.
 - Start here (current Rust): `docs/migration/editor-audit.md`, `system-installation.md`; implementation in `rust/src/gui.rs`, `editor.rs`, `installation.rs`, `system_install.rs` / `system_install.ps1`. Current package path in `rust/target/latest-package.txt`.
+- 2026-11-23：从 `DECISIONS.md` 的 GitHub 调研条目接续可复用组件核查。避免重复实现简繁映射，微软拼音短语工具只作协议对照，五笔短语兼容性仍需验证。
 - Do not redo (current Rust): 0.3.0 implementation, temporary installer/ACL/fault/conflict/recovery tests, public/real Flypy differentials, portable packaging and final native capture already pass. Keep original Aardio/default entry and all user source bytes.
 - Do not redo: `.lex` probe, 小鹤 project module, 小鹤 tab wiring, order controls, user import merge, main `复制码表`, and Python contract tests are already implemented.
 - Verify next: real Rust editor click/chooser/close/scroll workflow when computer-use is available, then user-selected plan's real UAC/TrustedInstaller/input acceptance. Do not replace this host's lexicons as a development test.

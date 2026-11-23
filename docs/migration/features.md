@@ -27,7 +27,8 @@
 | 未保存草稿提示/关闭保护/筛选恢复 | dlg/dict/flypy.aardio | 内存草稿与项目状态 | gui.rs | 应用/放弃/取消、筛选隐藏选择、冲突不清 dirty | Rust 状态逻辑测试通过；真实弹窗路径待验 |
 | 大词库虚拟行与热查询 | dlg/dict/flypy.aardio:vlistview | 全内存项目 | gui.rs:show_rows，250ms 延迟 | 十万行滚动、延迟检索、不截断查询 | Rust 可见行、延迟查询及后台数据作业已实现；16万行合成前缀约8ms/重码约59ms；查询非后台，真实滚动待验 |
 | ymy/hhh 短码锚点及完整编码 | xhyxProject.aardio:toWubiText；tools/flypy_contract.py | 合成项目、原始实际词库只读 | flypy.rs + lex.rs | 现有契约、lex_probe、完整编码权重 | Rust 实际数据确认 ymy→有没有、hhh→哈哈哈；自动验证通过 |
-| 简繁转换、GB2312/词长精简、一字一码、一码一词 | dlg/dict/lex.aardio:createMenuItems、ddSimplized/ddSimplified/ddUnique；lexFile.aardio | string.conv、当前词库 | 后续词库操作模块；当前 formats 不等同这些功能 | 合成变体/碰撞样例；变更预览与回退；候选/权重保留 | 本次补查新增独立条目：旧版有实现，运行待验；Rust 待实现 |
+| 简繁转换 | dlg/dict/lex.aardio:createMenuItems | string.conv、当前词库 | Rust 左侧码表右键菜单；editor.rs 调用 OpenCC 词表 | 碰撞样例、预览与回退、候选/权重保留 | Rust 已接入单表后台预览和撤销；真实鼠标验收待做 |
+| GB2312/词长精简、一字一码、一码一词 | dlg/dict/lex.aardio:createMenuItems、ddSimplified/ddSimplified/ddUnique；lexFile.aardio | 当前词库 | 后续词库操作模块 | 规则及碰撞样例；变更预览与回退；候选/权重保留 | 旧版有实现，Rust 待实现 |
 | 重新计算权重、出简后出全、首选单字/词组 | dlg/dict/lex.aardio:1055-1167；lexFile.aardio:sort/loadWordWeight | 当前候选及词频库 | 后续显式调频操作，区别于普通编辑排序 | 未选编码权重不变；目标组与旧算法逐项比对 | 旧版有实现，运行待验；Rust 普通移动整表重算问题已在 0.2.0/0.2.1 修复，同完整编码组赋权与无关权重保留已测；原显式调频菜单待迁移 |
 | 编码/重码等词库统计、分离系统短语与 z 键短语 | dlg/dict/lex.aardio:965-1023、1240；lexFile.aardio:statistics/removePhrase/removeFromSystemPhrase | 当前词库、系统短语只读快照 | 后续统计/phrase 模块 | 逐项计数、分离前后记录守恒、系统只读快照 | 旧版有实现，运行待验；Rust 待实现 |
 

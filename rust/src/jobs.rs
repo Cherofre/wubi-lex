@@ -1,4 +1,5 @@
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
+use opencc_fmmseg::OpenccConfig;
 use std::{
     path::PathBuf,
     sync::{
@@ -7,7 +8,9 @@ use std::{
         mpsc,
     },
 };
-use wubilex_rust::{delivery, flypy, formats, installation, lex, storage::Store};
+use wubilex_rust::{
+    delivery, editor, flypy, formats, history::Edit, installation, lex, storage::Store,
+};
 pub enum Job {
     Import(Vec<PathBuf>, bool),
     Directory(PathBuf),
@@ -18,6 +21,7 @@ pub enum Job {
     Restore(PathBuf, String),
     Export(Option<usize>, String, String, bool),
     Preview(Option<usize>),
+    ConvertWords(usize, OpenccConfig),
     Installation(Option<usize>, bool, bool),
     SystemInstall(String, bool),
     Rehearse(String),
@@ -30,6 +34,7 @@ pub enum Outcome {
     BackupPreview(wubilex_rust::storage::BackupPreview),
     Exported(String),
     Preview(delivery::Preview),
+    WordConversion(String, Vec<Edit>),
     Installation(String, installation::Plan),
 }
 pub struct Finished {
@@ -167,6 +172,15 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         let p = delivery::preview(&s.project, selected)?;
                         ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
                         Ok(Outcome::Preview(p))
+                    }
+                    Job::ConvertWords(index, config) => {
+                        *status.lock().unwrap() = "准备简繁转换预览".into();
+                        let table = s.project.tables.get(index).context("码表已不存在")?;
+                        let edits = editor::convert_words(table, config, || {
+                            ensure!(!stop.load(Ordering::Relaxed), "已取消简繁转换预览");
+                            Ok(())
+                        })?;
+                        Ok(Outcome::WordConversion(table.alias.clone(), edits))
                     }
                     Job::Installation(selected, skip, exclude_phrases) => {
                         *status.lock().unwrap() = "只读探测系统码表与准备备份".into();

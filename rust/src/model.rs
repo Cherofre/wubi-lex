@@ -42,6 +42,8 @@ pub struct Project {
     #[serde(default)]
     pub source_root: String,
     pub tables: Vec<Table>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub rankings: std::collections::BTreeMap<String, crate::ranking::Rule>,
 }
 impl Project {
     pub fn assign_ids(&mut self) {

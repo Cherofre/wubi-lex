@@ -59,12 +59,7 @@ pub fn candidate_indices(table: &Table, id: u64) -> Result<Vec<usize>> {
         let mut weighted: Vec<_> = indices
             .iter()
             .map(|&i| {
-                weight = match table.entries[i].weight {
-                    Some(w) => w,
-                    None => weight
-                        .checked_add(1)
-                        .ok_or_else(|| anyhow::anyhow!("候选权重超过 u16；请指定权重后再排序"))?,
-                };
+                weight = lex::next_weight(weight, table.entries[i].weight)?;
                 Ok((i, weight))
             })
             .collect::<Result<_>>()?;

@@ -1,13 +1,26 @@
 # Next Actions
 
 ## Now
-- [ ] 用当前开发版和用户实际码表核对新结果表、窄窗、列宽、大表滚动与导入/导出。合成工作区已经通过单击、方向键、F2、Ctrl+Enter 和 Ctrl+S 保存。只有用户明确要求时才打包。
-- [ ] 用开发版和独立测试目录走查单表右键简繁转换，核对预览、取消、确认后撤销、保存重开；自动测试已覆盖转换及保存链路。
-- [ ] Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
-- [ ] Accept real UAC/TrustedInstaller installation and Windows input candidates using a user-selected plan; 0.3.0 installer/restore is implemented and temporary-target/ACL verified. Complete phrase conversion separately; development tests must keep host system lexicons intact.
-- [ ] Complete online browse/download/update, GB2312/词长精简与去重、显式调频、统计和旧格式变体。简繁转换已接入；旧功能及来源见功能矩阵。
-- [ ] Implement original phrase binary/special arrays, diagrams/animations/keyboard/help, TSF/input layouts/double-pinyin, tray/hotkeys/settings; use old version for corresponding functions until accepted.
-- [ ] Design safe committed-stage/log retention cleanup without deleting backup history or any incomplete journal; current transactions retain staging bytes for audit.
+- [ ] 用独立工作目录验收新页面的 Windows 原生鼠标操作、长列表滚动、权重冲突提示、简繁转换与直通确认。只在用户明确要求后打包。
+- [ ] 核对微软特殊短语和 z 编码转换规则，待明确授权后单独验收真实候选。开发测试继续使用临时目标。
+- [ ] 验证直通跨应用触发方式，处理中文输入状态、取消、同码冲突和应用范围。保持导入宏不可执行。
+- [ ] 设计个人改动的跨电脑合并，覆盖新增、改序、固顶、删除与底表升级。核对旧 iRime 码表并从电脑单向生成手机版本。
+- [ ] 继续原版资源、旧格式、工具、统计和事务清理，范围见功能矩阵与下方历史。
+
+## Handoff Notes
+- Start here: 从本仓库 codex/xhyx-manager 分支的 rust/README.md、rust/src/gui/candidates.rs 和 rust/tests/ranking.rs 继续。
+- Do not redo: 已完成合并排序、项目快照、独立词库回读和窗口直通原型。保留 Aardio 入口与原始字节。
+- Verify next: 在独立目录核对 Windows 界面、特殊短语、同码碰撞与手机导出。
+- Do not claim: 尚未验证真实系统候选或应用启动，尚未实现全局直通和同步。
+
+## Historical queue (2026-11-23)
+- 用当前开发版和用户实际码表核对新结果表、窄窗、列宽、大表滚动与导入/导出。合成工作区已经通过单击、方向键、F2、Ctrl+Enter 和 Ctrl+S 保存。只有用户明确要求时才打包。
+- 用开发版和独立测试目录走查单表右键简繁转换，核对预览、取消、确认后撤销、保存重开；自动测试已覆盖转换及保存链路。
+- Accept real import/copy/edit/category/duplicate/batch/undo/order/export/save/reopen/close/chooser workflows when computer-use service is available; measure large-library scrolling separately. Query worker/index caching remains optional performance follow-up, not currently implemented.
+- Accept real UAC/TrustedInstaller installation and Windows input candidates using a user-selected plan; 0.3.0 installer/restore is implemented and temporary-target/ACL verified. Complete phrase conversion separately; development tests must keep host system lexicons intact.
+- Complete online browse/download/update, GB2312/词长精简与去重、显式调频、统计和旧格式变体。简繁转换已接入；旧功能及来源见功能矩阵。
+- Implement original phrase binary/special arrays, diagrams/animations/keyboard/help, TSF/input layouts/double-pinyin, tray/hotkeys/settings; use old version for corresponding functions until accepted.
+- Design safe committed-stage/log retention cleanup without deleting backup history or any incomplete journal; current transactions retain staging bytes for audit.
 
 ## Completed UI/UX Slice (2026-11-15)
 - [x] 走查并记录 24 项 UI/UX 问题与后续建议：`docs/migration/ui-ux-audit.md`。

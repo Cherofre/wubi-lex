@@ -133,6 +133,7 @@ fn complete_project_export_reimports_without_weight_or_marker_loss() {
     };
     let file = temp.path().join("export.json");
     let snapshot = Project {
+        rankings: Default::default(),
         version: 1,
         root: "D:/old-workspace".into(),
         source_root: "D:/original-source".into(),

@@ -4,6 +4,11 @@ use anyhow::{Context, Result, ensure};
 use std::collections::{HashMap, VecDeque};
 #[derive(Clone)]
 pub enum Edit {
+    Ranking {
+        code: String,
+        before: Option<crate::ranking::Rule>,
+        after: Option<crate::ranking::Rule>,
+    },
     NewTable {
         index: usize,
         table: crate::model::Table,
@@ -39,6 +44,20 @@ impl Edit {
     }
     fn cost(&self) -> usize {
         match self {
+            Self::Ranking {
+                code,
+                before,
+                after,
+            } => {
+                code.len()
+                    + 128
+                    + before
+                        .iter()
+                        .chain(after)
+                        .flat_map(|r| r.order.iter().chain(&r.pin))
+                        .map(|w| w.len() + 24)
+                        .sum::<usize>()
+            }
             Self::NewTable { table, .. } => {
                 table.alias.len() + table.category.len() + table.relative_path.len() + 128
             }
@@ -122,6 +141,25 @@ impl Edit {
             }
             return Ok(());
         }
+        if let Self::Ranking {
+            code,
+            before,
+            after,
+        } = self
+        {
+            let (old, new) = if forward {
+                (before, after)
+            } else {
+                (after, before)
+            };
+            ensure!(p.rankings.get(code) == old.as_ref(), "此编码的排序已更改");
+            if let Some(rule) = new {
+                p.rankings.insert(code.clone(), rule.clone());
+            } else {
+                p.rankings.remove(code);
+            }
+            return Ok(());
+        }
         let path = match self {
             Self::Entry { table, .. }
             | Self::Order { table, .. }
@@ -194,7 +232,9 @@ impl Edit {
                 t.alias = new.0.clone();
                 t.category = new.1.clone();
             }
-            Self::Batch(_) | Self::Tables { .. } | Self::NewTable { .. } => unreachable!(),
+            Self::Ranking { .. } | Self::Batch(_) | Self::Tables { .. } | Self::NewTable { .. } => {
+                unreachable!()
+            }
         }
         Ok(())
     }

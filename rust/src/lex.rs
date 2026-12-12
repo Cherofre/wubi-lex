@@ -69,6 +69,14 @@ fn put16(out: &mut Vec<u8>, v: u16) {
 fn set32(out: &mut [u8], i: usize, v: u32) {
     out[i..i + 4].copy_from_slice(&v.to_le_bytes());
 }
+pub(crate) fn next_weight(previous: u16, value: Option<u16>) -> Result<u16> {
+    match value {
+        Some(w) => Ok(w),
+        None => previous
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("候选权重超过 u16")),
+    }
+}
 pub fn write(entries: &[Entry]) -> Result<Vec<u8>> {
     let mut out = vec![0; TABLE];
     out[..8].copy_from_slice(b"imscwubi");
@@ -81,7 +89,7 @@ pub fn write(entries: &[Entry]) -> Result<Vec<u8>> {
     let mut letter = b'a';
     let mut prev_code = String::new();
     let mut weight = 0u16;
-    for entry in ordered {
+    for entry in &ordered {
         ensure!(
             valid_code(&entry.code),
             "微软五笔编码必须是 1-4 位小写字母：{}",
@@ -100,12 +108,7 @@ pub fn write(entries: &[Entry]) -> Result<Vec<u8>> {
             weight = 0;
             prev_code = entry.code.clone();
         }
-        weight = match entry.weight {
-            Some(w) => w,
-            None => weight
-                .checked_add(1)
-                .ok_or_else(|| anyhow::anyhow!("候选权重超过 u16"))?,
-        };
+        weight = next_weight(weight, entry.weight)?;
         let word: Vec<u16> = entry.word.encode_utf16().collect();
         let length = 16usize + word.len() * 2;
         if length > u16::MAX as usize {
@@ -131,6 +134,16 @@ pub fn write(entries: &[Entry]) -> Result<Vec<u8>> {
     }
     let len = u32::try_from(out.len())?;
     set32(&mut out, 20, len);
-    read(&out)?; // validate before any caller writes
+    let decoded = read(&out)?;
+    ensure!(
+        decoded.len() == ordered.len()
+            && decoded
+                .iter()
+                .zip(ordered)
+                .all(|(actual, expected)| actual.code == expected.code
+                    && actual.word == expected.word
+                    && expected.weight.is_none_or(|w| actual.weight == Some(w))),
+        "lex 回读候选顺序或权重不一致"
+    );
     Ok(out)
 }

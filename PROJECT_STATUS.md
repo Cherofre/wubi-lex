@@ -1,18 +1,21 @@
 # Project Status
 
 ## Current Snapshot
-- Last Updated: 2026-11-23
-- Phase: Rust 主工作区改为结果表优先，合成工作区桌面编辑保存通过
-- Superpowers Phase: executing + contract/fault verification + portable packaging
+- Last Updated: 2026-12-13
+- Phase: Rust 开发版已实现跨表排序、词句清单勾选、直通窗口原型
+- Superpowers Phase: verification
 - Branch: codex/xhyx-manager
-- Goal: Preserve all original WubiLex capabilities/resources and enhanced Flypy management in a Rust Windows desktop program
-- Current Focus: 复用 egui_extras 虚拟表格，提供可拖宽列、整行选择和键盘导航。编辑区按需打开，保存与导出入口靠近常用操作。
-- Superpowers Spec: user migration scope; docs/migration/architecture.md
+- Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
+- Current Focus: 查验跨表编辑、保存重开和导出一致性。后续做多电脑编辑合并及电脑到手机的 iRime 下发。
+- Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 单击选中，方向键移动，空格或 Ctrl+单击勾选，F2/双击编辑。Ctrl+Enter 应用，Ctrl+S 预览保存。码表右键操作直接绑定该表，各种查询与保存延用现有草稿保护。
-- Latest Review: Rust 1.93 上 61 项测试通过、1 项性能测量忽略，Clippy 和开发版构建通过；旧 Python 契约 25 项通过、1 项跳过。使用独立合成目录在真实 Windows 窗口点击、移动、编辑、预览并保存，核对持久化词条。未打包或执行安装。
+- Current Task: 真实 Windows 窗口与微软候选验收待做。直通仅在管理器内确认，未实际启动系统应用。未安装、未打包、未推送。
+- Latest Review: Rust 73 项通过（含性能测量），cargo fmt 检查和 Clippy 通过。Python 24 项通过、2 项环境相关跳过。合成项目与用户表合并契约通过。12 张只读源表的临时副本共 158272 条，导出 74161 条，报告 89113 条（含 1169 条宏）。独立 lex_probe 对照 69631 组，调整一个完整编码后仅该组变化，输入源哈希不变。egui 模拟鼠标跨表拖动后保存重开通过。
 
 ## Resume Here
+- 2026-12-13：从 rust/src/gui/candidates.rs、ranking.rs、direct.rs、delivery.rs 与 rust/tests/ranking.rs 继续。合并导出按完整编码保存人为顺序和独立固顶。安装和短语适配仍需单独验收。旧版状态仅作历史记录。
+
+## Historical snapshots through 2026-11-23
 - 界面入口在 `rust/src/gui.rs` 的 `tables_ui`、`result_grid`、`entry_editor`。新旧原生截图和验证记录见 `docs/migration/ui-ux-audit.md`。
 - 2026-11-23：转换入口在 `rust/src/gui.rs` 码表右键菜单，后台作业在 `jobs.rs`，转换和验证在 `editor.rs`。依赖和内置字典/解压代码的许可已接入原发布清单。
 - UI/UX 第一批：`rust/src/gui.rs` 的 `toolbar`（导入/更多菜单、根目录行、未保存标记）、`query_tools`（范围、占位提示、匹配数、统一清除）、`tables_ui`（固定宽表头、整行高亮、右对齐数字、码表搜索与右键菜单）、右侧编辑栏（Grid 对齐、未应用徽标、主色应用按钮）；辅助函数 `primary_button` / `weak_note` / `warn_note` / `header_cell` / `right_cell`。整改清单与后续建议见 `docs/migration/ui-ux-audit.md`。

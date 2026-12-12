@@ -187,7 +187,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         let p = delivery::preview(&s.project, selected)?;
                         ensure!(
                             p.excluded.is_empty() || skip,
-                            "存在 {} 条不支持编码；请先预览并明确排除",
+                            "存在 {} 条不支持编码或直通宏；请先预览并明确排除",
                             p.excluded.len()
                         );
                         ensure!(!stop.load(Ordering::Relaxed), "已取消");

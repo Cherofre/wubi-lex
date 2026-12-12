@@ -10,22 +10,9 @@ pub struct Preview {
     pub excluded: Vec<Entry>,
 }
 pub fn preview(project: &Project, selected: Option<usize>) -> Result<Preview> {
-    let entries = if let Some(i) = selected {
-        let t = project.tables.get(i).context("码表选择已失效")?;
-        if t.format == "flypy" {
-            flypy::to_wubi(&Project {
-                tables: vec![t.clone()],
-                ..Default::default()
-            })
-        } else {
-            t.entries.iter().filter(|e| !e.deleted).cloned().collect()
-        }
-    } else {
-        flypy::to_wubi(project)
-    };
-    let (supported, excluded): (Vec<_>, Vec<_>) =
-        entries.into_iter().partition(|e| lex::valid_code(&e.code));
-    let entries = lex::read(&lex::write(&supported)?)?;
+    let output = crate::ranking::build(project, selected)?;
+    let excluded = output.excluded;
+    let entries = lex::read(&lex::write(&output.entries)?)?;
     Ok(Preview { entries, excluded })
 }
 fn filename(name: &str) -> String {
@@ -81,11 +68,18 @@ pub fn prepare(
             ));
         }
         ensure!(!files.is_empty(), "项目没有小鹤文本表");
+        let order: Vec<_> = files
+            .iter()
+            .map(|(path, _)| path.rsplit('/').next().unwrap())
+            .collect();
+        let manifest = serde_json::to_vec_pretty(&serde_json::json!({"tableOrder":order}))?;
+        files.push((format!("exports/{name}/.flypy-manager.json"), manifest));
         return Ok(files);
     }
     if format == "project" {
         let mut p = project.clone();
         if let Some(i) = selected {
+            p.rankings.clear();
             p.tables = vec![p.tables.get(i).context("选择失效")?.clone()];
         }
         return Ok(vec![(
@@ -93,9 +87,27 @@ pub fn prepare(
             serde_json::to_vec_pretty(&p)?,
         )]);
     }
-    let mut table = if let Some(i) = selected {
+    let mut files = Vec::new();
+    let table = if matches!(format, "lex" | "lzma") {
+        let output = crate::ranking::build(project, selected)?;
+        ensure!(
+            output.excluded.is_empty() || skip,
+            "{} 条直通宏、长码或特殊编码不能写入微软 lex，请确认排除并保留报告",
+            output.excluded.len()
+        );
+        if !output.excluded.is_empty() {
+            files.push((
+                format!("exports/{name}.incompatible.json"),
+                serde_json::to_vec_pretty(&output.excluded)?,
+            ));
+        }
+        Table {
+            entries: output.entries,
+            ..Default::default()
+        }
+    } else if let Some(i) = selected {
         let t = project.tables.get(i).context("选择失效")?;
-        if t.format == "flypy" && matches!(format, "lex" | "text" | "lzma") {
+        if t.format == "flypy" && format == "text" {
             Table {
                 entries: flypy::to_wubi(&Project {
                     tables: vec![t.clone()],
@@ -107,36 +119,12 @@ pub fn prepare(
             t.clone()
         }
     } else {
-        ensure!(
-            matches!(format, "lex" | "text" | "lzma"),
-            "此格式请先选一张表"
-        );
+        ensure!(format == "text", "此格式请先选一张表");
         Table {
             entries: flypy::to_wubi(project),
             ..Default::default()
         }
     };
-    let mut files = Vec::new();
-    if matches!(format, "lex" | "lzma") {
-        let excluded: Vec<_> = table
-            .entries
-            .iter()
-            .filter(|e| !lex::valid_code(&e.code))
-            .cloned()
-            .collect();
-        ensure!(
-            excluded.is_empty() || skip,
-            "{} 条长码/特殊编码不能写入微软 lex；需明确排除并保留报告",
-            excluded.len()
-        );
-        if !excluded.is_empty() {
-            files.push((
-                format!("exports/{name}.incompatible.json"),
-                serde_json::to_vec_pretty(&excluded)?,
-            ));
-            table.entries.retain(|e| lex::valid_code(&e.code));
-        }
-    }
     files.push((format!("exports/{name}"), formats::write(&table, format)?));
     Ok(files)
 }
@@ -163,10 +151,10 @@ mod tests {
             ..Default::default()
         };
         let files = prepare(&p, None, "flypy-all", "小鹤", false).unwrap();
-        assert_eq!(files.len(), 4);
+        assert_eq!(files.len(), 5);
         assert!(files[0].0.contains("_CON.txt"));
         assert!(files[2].0.contains("SAME-2.txt"));
-        for (_, b) in files {
+        for (_, b) in files.into_iter().take(4) {
             let t = formats::read(&b, "a.txt").unwrap();
             assert_eq!(t.entries[0].code, "abcdef");
             assert!(t.entries[0].fixed && t.entries[0].deleted);

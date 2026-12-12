@@ -179,6 +179,7 @@ impl Store {
                 root: root.to_string_lossy().into(),
                 source_root: String::new(),
                 tables: vec![],
+                rankings: Default::default(),
             },
             hashes: HashMap::new(),
         };
@@ -253,7 +254,7 @@ impl Store {
         let mut table = formats::read_encoded(&bytes, &name, gbk)?;
         table.source_path = source.to_string_lossy().into();
         ensure!(
-            !table.entries.is_empty(),
+            table.format == "flypy" || !table.entries.is_empty(),
             "文件无有效词条；不会创建空词库占位"
         );
         let id = Uuid::new_v4();
@@ -375,6 +376,19 @@ impl Store {
             .as_array()
             .context("旧项目 tables 不是数组；原文件保持原样")?;
         ensure!(!rows.is_empty(), "旧项目无码表");
+        let mut rankings = self.project.rankings.clone();
+        if let Some(value) = value.get("rankings") {
+            let rules: std::collections::BTreeMap<String, crate::ranking::Rule> =
+                serde_json::from_value(value.clone())?;
+            for (code, rule) in rules {
+                ensure!(crate::lex::valid_code(&code), "项目排序编码无效");
+                ensure!(
+                    rankings.get(&code).is_none_or(|old| old == &rule),
+                    "编码 {code} 已有不同的排序，请在新项目中导入"
+                );
+                rankings.insert(code, rule);
+            }
+        }
         let mut imported = Vec::new();
         let mut next = self.project.next_id();
         let flag = |v: &serde_json::Value| {
@@ -450,6 +464,7 @@ impl Store {
         ensure!(fs::read(original)? == bytes, "旧项目基准校验失败");
         let n = imported.len();
         self.project.tables.extend(imported);
+        self.project.rankings = rankings;
         self.project.source_root = value["source_root"]
             .as_str()
             .filter(|s| !s.is_empty())
@@ -607,13 +622,36 @@ impl Store {
             self.project = p;
             self.project.root = self.root.to_string_lossy().into();
         } else {
+            // A work lex omits tombstones and resolves automatic weights. Recover
+            // those fields only from the matching, verified transaction snapshot.
+            let snapshot = format!("backups/{}/project.json", parts[1]);
+            let original = if self.resolve(&snapshot)?.exists() {
+                let (raw, verified) = self.read_backup(&snapshot)?;
+                ensure!(verified, "无法核对同批次项目备份");
+                let project: Project = serde_json::from_slice(&raw)?;
+                let original = project
+                    .tables
+                    .into_iter()
+                    .find(|t| t.relative_path == target)
+                    .context("项目备份缺少对应码表")?;
+                ensure!(
+                    formats::write(&original, &original.format)? == bytes,
+                    "备份码表与项目快照不一致"
+                );
+                Some(original)
+            } else {
+                None
+            };
             let table = self
                 .project
                 .tables
                 .iter_mut()
                 .find(|t| t.relative_path == target)
                 .context("备份不属于当前项目工作码表")?;
-            let mut recovered = formats::read(&bytes, &target)?;
+            let mut recovered = match original {
+                Some(t) => t,
+                None => formats::read(&bytes, &target)?,
+            };
             recovered.alias = table.alias.clone();
             recovered.category = table.category.clone();
             recovered.relative_path = target.clone();

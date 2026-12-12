@@ -165,7 +165,11 @@ mod tests {
             let edit = Edit::Batch(patches);
             edit.apply_forward(&mut actual).unwrap();
             assert_eq!(actual, converted);
-            assert!(convert_words(&actual.tables[0], config, || Ok(())).unwrap().is_empty());
+            assert!(
+                convert_words(&actual.tables[0], config, || Ok(()))
+                    .unwrap()
+                    .is_empty()
+            );
 
             let mut history = History::default();
             history.record(edit);

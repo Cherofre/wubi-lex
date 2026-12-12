@@ -53,7 +53,14 @@ def check_project(exe: Path, source: Path, work: Path, user: Path | None = None)
     expected_groups = defaultdict(list)
     for r in records:
         actual_groups[r.code].append((r.word, r.weight))
-    for line in expected.splitlines():
+    # Microsoft output excludes macros and invalid codes before anchor generation.
+    for table in reference.tables:
+        for row in table.entries:
+            if row.word.lstrip().lower().startswith('$ddcmd') or not (
+                1 <= len(row.code) <= 4 and all('a' <= c <= 'z' for c in row.code)
+            ):
+                row.deleted = True
+    for line in contract.to_wubi_text(reference).splitlines():
         parts = line.split('\t')
         # Aardio lexFile.addText accepts only 1-4 lowercase letters for Microsoft Wubi.
         # Rust preserves unsupported Flypy codes in project/text and emits a separate report.

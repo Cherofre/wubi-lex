@@ -2,6 +2,18 @@
 
 ## Active Decisions
 - Status: active
+- Date: 2026-12-13
+- Decision: 将跨表排序和单个固顶词按完整编码保存到项目 rankings。小鹤 #固 和表内调序仍按原规则管理。仅合并微软候选应用项目顺序，未调整组保留文件顺序与原权重。
+- Reason: 同码候选可能来自不同表，原行号和导入 ID 均不能稳定标识跨表偏好。按词及重复出现次数匹配，可在重导项目后复用。
+- Consequences / follow-up: 文件顺序和权重均可见。实际微软候选、历史打字次数及特殊短语另验。旧版本不认识 rankings，避免用旧版覆盖新项目。
+
+- Status: active
+- Date: 2026-12-13
+- Decision: 在生成简码前将 $ddcmd 和不支持的编码分离并报告。导入宏保留原文，程序只在窗口内显式确认后启动两个内置系统应用。
+- Reason: 小鹤宏写入普通词库会产生无效文本候选。项目数据不应决定可执行文件路径。
+- Consequences / follow-up: 后续单独验证系统级触发，电脑之间同步编辑偏好，手机默认接收电脑生成的 iRime 码表。
+
+- Status: active
 - Date: 2026-11-23
 - Decision: 借鉴 DBeaver 的数据表优先布局及键盘导航，采用 egui_extras 0.33.3 的 TableBuilder，复用虚拟行、列宽拖动、行高亮和滚动定位。词条面板由双击、F2 或编辑按钮打开，项目与系统操作分别进菜单。
 - Reason: 单纯浏览时持续显示编辑面板，压缩了结果区。旧表格只有序号和词条按钮接收选中，自绘列宽也无法调整。可复用组件能够统一这些交互。[DBeaver 数据编辑器](https://dbeaver.com/docs/dbeaver/Data-Editor/) · [egui TableBuilder 源码](https://github.com/emilk/egui/blob/0.33.3/crates/egui_extras/src/table.rs)
@@ -13,6 +25,9 @@
 - Reason: [WubiLex](https://github.com/aardio/wubi-lex) 是现有 Rust 迁移的旧版基准；[清风输入法](https://github.com/huanfeng/WindInput) 可供码表输入引擎参考，[深蓝词库转换](https://github.com/studyzy/imewlconverter) 可供其他词库格式核对，[小鹤音形词典](https://github.com/davelet/xiaohe-yinxing-dict) 可供 Rust 查询与 Rime 管理参考。这些项目公开的工作流未覆盖当前小鹤标记、五笔候选顺序和工作副本事务的组合。简繁词组转换可以独立复用，无需维护自建映射词表。
 - Consequences / follow-up: 输出采用 OpenCC 的通用 S2T/T2S 映射。发布时随依赖保留引擎、词典及内置解压代码的许可。微软短语可进一步比对 [PinyinLexTool](https://github.com/mchudie/PinyinLexTool) 的拼音样本，须独立验证五笔文件格式和兼容性。
 
+其他仍生效的项目基线见下方“开发与交付约定”和 Aardio 基线。每条记录的状态单独标注。
+
+## 早期界面决策记录
 - Status: superseded
 - Date: 2026-11-15
 - Decision: Group the top toolbar by task instead of listing every command: keep `新建码表 / 导入 ▾ / 保存项目 / 导出码表 / 恢复备份 / 更多 ▾ / 撤销 / 重做` visible, move import encoding into the import menu and system-install/preview/reopen actions into the more menu. Keep the working root on its own truncated row with a copy action, and surface unsaved state in the title row with a primary-colored save button.
@@ -27,6 +42,7 @@
 - Alternatives considered: Remembering per-column widths in project state (more state and migration work for little gain now), fitting columns dynamically to content (already rejected earlier because widths jump), dropping the source column (loses provenance); rejected.
 - Consequences / follow-up: Narrow windows below the standard size still fall back to the horizontal scroll area. Column resize/memory and row hover/striping remain follow-ups in `docs/migration/ui-ux-audit.md`.
 
+## 开发与交付约定
 - Status: active
 - Date: 2026-10-12
 - Decision: Stop automatic portable-folder/ZIP generation during development. The user explicitly wants unfinished features developed and tested before release; package only when the user asks. For the highlighted editor toolbar, keep search always visible, move secondary filters and selection/actions into menus, and show active filter state without permanent disabled button rows.

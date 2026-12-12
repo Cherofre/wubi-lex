@@ -2,10 +2,15 @@
 
 状态规则：`旧版已实现/待验` 表示源码存在；`历史移除` 表示默认运行链不存在；`Rust 待实现`、`自动验证`、`UI 验证`独立记录。未运行的验收不能记为通过。
 
+2026-12-13 开发版增加跨表完整编码排序、项目固顶、按词句清单勾选和管理器内直通试用。默认入口与安装状态不变。
+
 2026-10-12 / 0.3.0：新增明确确认的 Windows 管理员安装与还原、独立新建码表、跨表批量复制/移动、来源保留、表头显示排序；修复删除记录进入重码及编辑整表写出校验。临时目标/逻辑验证通过，真实系统与鼠标验收待做。详细见 `editor-audit.md`、`system-installation.md`。
 
 | 原功能 | 原源码位置 | 依赖资源 | Rust 位置/计划 | 验收方法 | 当前状态 |
 |---|---|---|---|---|---|
+| 小鹤跨表候选调整 | 新增 | 小鹤文本、项目 JSON、微软 lex | ranking.rs、gui/candidates.rs、delivery.rs、history.rs | 模拟鼠标跨表拖动，保存重开、撤销、单表隔离、lex 逐组回读 | 自动验证通过，Windows 实际候选待验 |
+| 批量词句筛选和恢复 | 新增 | 工作副本与备份 | gui.rs、storage.rs | 清单精确匹配、撤销、同批项目与单表备份校验 | 自动验证通过，原生 UI 待验 |
+| 小鹤直通 | 新增 | 两个内置 Windows 动作 | direct.rs、gui/candidates.rs | 宏识别、未知宏隔离、界面渲染 | 窗口内原型，实际启动和全局触发未验，全局触发未实现 |
 | 86/98/091/092/新世纪/小鹤/郑码/表形码多版本目录 | lib/app/lexNetContents.aardio:getTable；dlg/dict/lex.aardio | 36 个真实公共下载文件；名称和版本源自源码目录 | gui.rs 原有词库；resources/manifest.json | 下载解压哈希、名称、记录数、选择导入 | Rust 36 份真实词库已下载并验证；离线目录与导入已实现；点击验收待做 |
 | 本地/网络浏览、下载、更新 | lib/app/lexContents.aardio；lexNetContents.aardio | HTTP index.json、lex.lzma、AppData 工作词库 | storage.rs；gui.rs；tools/fetch_original_resources.py | 下载解压校验，离线错误，工作副本 | 本地导入和浏览已实现；构建下载已验证；GUI 在线更新待实现 |
 | 复制独立 .lex 文件 | lib/app/lexContents.aardio:copyByIndex；dlg/dict/lex.aardio | 原 .lex | storage.rs:copy_table；gui.rs | 编辑副本后原件 SHA 不变，写入路径不同 | Rust 自动验证通过；真实点击待验 |

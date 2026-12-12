@@ -26,6 +26,14 @@ fn run() -> Result<()> {
                 "convert <input> <workspace-root> <output-name> <format>"
             );
             let t = formats::read(&fs::read(&args[1])?, &args[1])?;
+            if matches!(args[4].as_str(), "lex" | "lzma") {
+                anyhow::ensure!(
+                    !t.entries
+                        .iter()
+                        .any(|e| !e.deleted && wubilex_rust::direct::is_macro(&e.word)),
+                    "检测到小鹤宏，请使用项目导出并确认排除"
+                );
+            }
             let mut store = Store::open(&PathBuf::from(&args[2]))?;
             store.export(
                 &format!("exports/{}", args[3]),
@@ -37,7 +45,12 @@ fn run() -> Result<()> {
                 args.len() >= 3,
                 "flypy-export <input-directory> <workspace-root> [user.txt]"
             );
-            let mut store = Store::open(&PathBuf::from(&args[2]))?;
+            let root = PathBuf::from(&args[2]);
+            anyhow::ensure!(
+                !root.try_exists()? || fs::read_dir(&root)?.next().is_none(),
+                "请为 flypy-export 指定新工作目录，已有项目请使用 deliver"
+            );
+            let mut store = Store::open(&root)?;
             store.import_directory(&PathBuf::from(&args[1]))?;
             if let Some(user) = args.get(3) {
                 let t = formats::read(&fs::read(user)?, user)?;
@@ -46,18 +59,20 @@ fn run() -> Result<()> {
                     serde_json::to_string(&flypy::merge_user(&mut store.project, &t)?)?
                 );
             }
-            store.export(
-                "exports/preview.txt",
-                flypy::to_wubi_text(&store.project).as_bytes(),
-            )?;
-            let (supported, excluded): (Vec<_>, Vec<_>) = flypy::to_wubi(&store.project)
-                .into_iter()
-                .partition(|e| lex::valid_code(&e.code));
-            store.export(
-                "exports/incompatible.json",
-                &serde_json::to_vec_pretty(&excluded)?,
-            )?;
-            store.export("exports/xhyx.lex", &lex::write(&supported)?)?;
+            let output = wubilex_rust::ranking::build(&store.project, None)?;
+            let excluded = output.excluded;
+            let files = vec![
+                (
+                    "exports/preview.txt".into(),
+                    flypy::to_wubi_text(&store.project).into_bytes(),
+                ),
+                (
+                    "exports/incompatible.json".into(),
+                    serde_json::to_vec_pretty(&excluded)?,
+                ),
+                ("exports/xhyx.lex".into(), lex::write(&output.entries)?),
+            ];
+            store.export_batch(files, "小鹤合并导出")?;
             println!(
                 "excluded_from_lex={} (retained in project/preview and exports/incompatible.json)",
                 excluded.len()
@@ -122,7 +137,7 @@ fn run() -> Result<()> {
             let preview = delivery::preview(&store.project, None)?;
             anyhow::ensure!(
                 preview.excluded.is_empty() || args.iter().any(|a| a == "--skip"),
-                "不兼容编码必须显式排除"
+                "不兼容编码和直通宏必须显式排除"
             );
             let sources = if let Some(i) = args.iter().position(|a| a == "--source") {
                 vec![PathBuf::from(args.get(i + 1).context("缺少只读目标")?)]

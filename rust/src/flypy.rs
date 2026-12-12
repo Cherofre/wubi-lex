@@ -59,6 +59,8 @@ pub fn write(table: &Table) -> Result<Vec<u8>> {
     for e in &table.entries {
         ensure!(
             !e.word.is_empty()
+                && !e.word.starts_with("//")
+                && e.code.trim() == e.code
                 && !e.word.contains(['\t', '\r', '\n', '\0'])
                 && !e.code.is_empty()
                 && !e.code.contains(['\t', '\r', '\n', '#', '\0']),
@@ -219,11 +221,15 @@ pub struct MergeStats {
     pub fixed: usize,
 }
 fn ensure_user(project: &mut Project, incoming: &Table) -> usize {
-    if let Some(i) = project.tables.iter().position(|t| t.alias.contains("用户")) {
+    if let Some(i) = project
+        .tables
+        .iter()
+        .position(|t| t.format == "flypy" && t.alias.contains("用户"))
+    {
         return i;
     }
     project.tables.push(Table {
-        alias: if incoming.alias.is_empty() {
+        alias: if !incoming.alias.contains("用户") {
             "用户".into()
         } else {
             incoming.alias.clone()
@@ -241,12 +247,14 @@ fn ensure_user(project: &mut Project, incoming: &Table) -> usize {
     project.tables.len() - 1
 }
 pub fn merge_user(project: &mut Project, incoming: &Table) -> Result<MergeStats> {
+    ensure!(incoming.format == "flypy", "合并用户表需要小鹤文本");
+    write(incoming)?;
     let mut stats = MergeStats::default();
     let mut next_id = project.next_id();
     for src in &incoming.entries {
         if src.deleted {
             let mut marked = 0;
-            for t in &mut project.tables {
+            for t in project.tables.iter_mut().filter(|t| t.format == "flypy") {
                 for e in &mut t.entries {
                     if e.word == src.word && e.code == src.code && !e.deleted {
                         e.deleted = true;

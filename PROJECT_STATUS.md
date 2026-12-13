@@ -11,10 +11,6 @@
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
 - Current Task: 用户屏幕长时间切换和闪白情况、实际系统安装与输入候选仍待验收。开发只演练副本，未写入真实系统主库或用户短语，未打包、未推送。
 - Latest Review: 2026-12-13 17:17 +08:00，在 wubi-lex 使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（98 项通过）、Clippy 全目标 -D warnings 及开发构建。Python unittest 24 项通过、2 项跳过，tools.verify_rust 合成与用户合并通过。原开发程序仍在使用，编译成果另存 rust/target/debug/WubiLex-方案版.exe，沿用工作目录。SHA256 17B8817832968CBE96EA7F3FF058B8D68D82841FCE1B768F1856DF1AD7833C9D。临时四文件测试覆盖正常安装、还原及写入第 3、4 项后的故障回滚。真实方案只执行 scheme-preview 和 install-rehearse，独立解析两类候选并验证编码互斥，主库、用户短语及系统同名短语文件哈希均未变。原生测试采集 DX12 两页各 12 帧、OpenGL 方案页 17 帧均有内容，未据此断定屏幕闪白已解决。
-- Earlier Review: 2026-12-13 14:48 +08:00，wubi-lex 根目录执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（94 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过，2 项跳过）。rust/target/debug/WubiLex-Rust.exe SHA256 0E6C9644E55C50B750CB280BCC379029D0FB5CC7057979B1B4C373F3C7139034。tools.verify_rust 合成导出与用户表合并通过。egui 1080×680 检查同步页、预览、应用及保存重开。另以 12 张表 158272 条和旧 iRime 双表的临时副本模拟两个工作目录，个人文件往返、手机双表逐行一致、原件哈希未变。
-- Earlier Review: 2026-12-13 13:11 +08:00，在 wubi-lex 根目录执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（86 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 0007CCB1C7037FBAECF01627AEC6BC778691BBA71514E470F708FD61FEA516D2。Python unittest 24 项通过，2 项跳过。Windows 注册冲突及释放测试使用临时测试组合。隔离桌面实际创建和绘制原生小窗，先验证无前台时取消，再在测试中用线程活动窗口校验输入、确认、重复键、失焦和超时消息，以测试回调代替启动。
-- Earlier Review: 2026-12-13 12:47 +08:00，在 wubi-lex 根目录对本次分库开发版执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（80 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 423D04BF2D587F5B1EEC30FA741EA3A848192B0E379887D60FB167E17DA15420。Python unittest 24 项通过、2 项跳过。tools.verify_rust 在合成目录与实际 12 表的临时副本执行。主库 65530 条、短语 8631 条，独立 Python 解析证实编码组互斥，候选及名次守恒，源哈希不变。egui 1080×680 模拟点击已验证排除确认、筛选和导出。
-- Earlier Review: Rust 73 项通过（含性能测量），cargo fmt 检查和 Clippy 通过。Python 24 项通过、2 项环境相关跳过。合成项目与用户表合并契约通过。12 张只读源表的临时副本共 158272 条，导出 74161 条，报告 89113 条（含 1169 条宏）。独立 lex_probe 对照 69631 组，调整一个完整编码后仅该组变化，输入源哈希不变。egui 模拟鼠标跨表拖动后保存重开通过。
 
 ## Resume Here
 - 方案入口在 rust/src/gui/schemes.rs 与 schemes.rs。v2 安装计划见 installation.rs、system_install.rs 和 system_install.ps1。必须保留当前工作目录、安装原件与日志。请勿对存有开发版工作副本的 target 目录运行 cargo clean。
@@ -22,6 +18,14 @@
 - 直通相关代码在 rust/src/direct.rs、rust/src/gui/hotkey.rs 和 rust/src/gui/candidates.rs。默认关闭，仅本次运行注册。用户需在直通小窗输入编码并确认。未监听普通输入，未改动其他线程的输入法。
 - 微软分库从 rust/src/phrase.rs、delivery.rs、gui/split.rs、rust/tests/phrases.rs 和 tools/verify_rust.py 继续。输入为明确选择的旧短语副本或短语文本，输出为工作目录内五个文件。未读取或替换用户系统短语库，现有安装限制保留。
 - 2026-12-13：从 rust/src/gui/candidates.rs、ranking.rs、direct.rs、delivery.rs 与 rust/tests/ranking.rs 继续。合并导出按完整编码保存人为顺序和独立固顶。安装和真实输入仍需单独验收。旧版状态仅作历史记录。
+
+## History
+
+### 2026-12-13 前序验证
+- Earlier Review: 2026-12-13 14:48 +08:00，wubi-lex 根目录执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（94 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过，2 项跳过）。rust/target/debug/WubiLex-Rust.exe SHA256 0E6C9644E55C50B750CB280BCC379029D0FB5CC7057979B1B4C373F3C7139034。tools.verify_rust 合成导出与用户表合并通过。egui 1080×680 检查同步页、预览、应用及保存重开。另以 12 张表 158272 条和旧 iRime 双表的临时副本模拟两个工作目录，个人文件往返、手机双表逐行一致、原件哈希未变。
+- Earlier Review: 2026-12-13 13:11 +08:00，在 wubi-lex 根目录执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（86 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 0007CCB1C7037FBAECF01627AEC6BC778691BBA71514E470F708FD61FEA516D2。Python unittest 24 项通过，2 项跳过。Windows 注册冲突及释放测试使用临时测试组合。隔离桌面实际创建和绘制原生小窗，先验证无前台时取消，再在测试中用线程活动窗口校验输入、确认、重复键、失焦和超时消息，以测试回调代替启动。
+- Earlier Review: 2026-12-13 12:47 +08:00，在 wubi-lex 根目录对本次分库开发版执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（80 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 423D04BF2D587F5B1EEC30FA741EA3A848192B0E379887D60FB167E17DA15420。Python unittest 24 项通过、2 项跳过。tools.verify_rust 在合成目录与实际 12 表的临时副本执行。主库 65530 条、短语 8631 条，独立 Python 解析证实编码组互斥，候选及名次守恒，源哈希不变。egui 1080×680 模拟点击已验证排除确认、筛选和导出。
+- Earlier Review: Rust 73 项通过（含性能测量），cargo fmt 检查和 Clippy 通过。Python 24 项通过、2 项环境相关跳过。合成项目与用户表合并契约通过。12 张只读源表的临时副本共 158272 条，导出 74161 条，报告 89113 条（含 1169 条宏）。独立 lex_probe 对照 69631 组，调整一个完整编码后仅该组变化，输入源哈希不变。egui 模拟鼠标跨表拖动后保存重开通过。
 
 ## Historical snapshots through 2026-11-23
 - 界面入口在 `rust/src/gui.rs` 的 `tables_ui`、`result_grid`、`entry_editor`。新旧原生截图和验证记录见 `docs/migration/ui-ux-audit.md`。

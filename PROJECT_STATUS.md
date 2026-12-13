@@ -2,15 +2,15 @@
 
 ## Current Snapshot
 - Last Updated: 2026-12-13
-- Phase: Rust 纯码表方案分表管理、已安装短语核对和整套预览
+- Phase: Rust 统一码表编辑器、WubiLex 方案导入和归档恢复
 - Superpowers Phase: verification
 - Branch: codex/xhyx-manager
 - Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
-- Current Focus: 我的方案支持移出分表并备份。保留直通原始数据，暂不开发输入码触发外部程序。
+- Current Focus: 方案与分表在左侧分区纵向浏览。主表格可直接查整套或单表，默认显示常用列。单独导入 WubiLex 本机和公共方案，归档保留原目录。
 - Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 当前小鹤音形已移出拼字、Ｏ符、快符，工作文件与完整项目快照留存。当前系统仍是此前安装版本。本轮只演练副本，未安装、未打包、未推送。屏幕闪白和系统候选仍待验收。
-- Latest Review: 2026-12-13 19:56 +08:00，在 wubi-lex 使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（100 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过、2 项跳过）。rust/target/debug/WubiLex-纯码表版.exe SHA256 06F1799FA4E8E3EDFF9E0B0BFB3FCEDCBBFFB498821DCBE6109859D7AE7CB74E。原生截图核对 9 张分表及移出按钮。project-check、完整备份、工作文件哈希和个人偏好比对通过。真实工作副本 scheme-preview 和 install-rehearse 通过，独立解析结果与上次安装相比只减少指定分表中的 436 条候选，原有用户短语未丢失，系统文件未改动。未实测点击移出或安装后的系统候选。
+- Current Task: 已保留当前小鹤方案和旧安装日志。仅添加独立的本机词库工作副本，未变更系统安装、未打包或推送。待实机持续验收长列表、显示缩放和实际候选。
+- Latest Review: 2026-12-13 20:16 +08:00，wubi-lex 中使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（103 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过、2 项跳过）。调试程序 rust/target/debug/WubiLex-编辑版.exe SHA256 40696864D226564F3411893B2BE19F5A68D429963E1553BCB1B607B85292278B。6 个本机来源独立导入并重开，原始字节与基准校验通过。tools.fetch_original_resources 缓存 36 份预设，逐项核对清单哈希，抽取微软五笔86单字压缩档在临时目录导入重开 11080 条。确认编辑器和预设原生截图、4 项旧安装备份与系统文件。自动测试覆盖 17 套方案筛选、整套搜索、添加到用户分表、预设导入按钮、归档与恢复。未验证用户手动操作和长时间窗口闪白。
 
 ## Resume Here
 - 方案入口在 rust/src/gui/schemes.rs 与 schemes.rs。v2 安装计划见 installation.rs、system_install.rs 和 system_install.ps1。必须保留当前工作目录、安装原件与日志。请勿对存有开发版工作副本的 target 目录运行 cargo clean。

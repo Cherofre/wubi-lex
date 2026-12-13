@@ -289,6 +289,27 @@ fn run() -> Result<()> {
                 )?
             );
         }
+        Some("scheme-import") => {
+            use wubilex_rust::schemes::{self, Mode};
+            anyhow::ensure!(args.len() == 4, "scheme-import <root> <name> <source>");
+            let home = PathBuf::from(&args[1]);
+            let current = Store::system_recovery(&home)?;
+            let next = schemes::switch(
+                &current,
+                &home,
+                Some(&args[2]),
+                Mode::Import(PathBuf::from(&args[3])),
+            )?;
+            println!(
+                "tables={} entries={}",
+                next.project.tables.len(),
+                next.project
+                    .tables
+                    .iter()
+                    .map(|t| t.entries.len())
+                    .sum::<usize>()
+            );
+        }
         Some("detach-tables") => {
             anyhow::ensure!(args.len() >= 3, "detach-tables <root> <work/path> ...");
             let mut s = Store::open(&PathBuf::from(&args[1]))?;
@@ -311,7 +332,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\ndetach-tables <root> <work/path> ...\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nscheme-import <root> <name> <source>\ndetach-tables <root> <work/path> ...\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(
@@ -336,7 +357,19 @@ fn run() -> Result<()> {
                 .position(|s| s == "--resources")
                 .and_then(|i| args.get(i + 1))
                 .map(PathBuf::from)
-                .unwrap_or(std::env::current_exe()?.parent().unwrap().join("resources"));
+                .unwrap_or_else(|| {
+                    let exe = std::env::current_exe().unwrap_or_default();
+                    let dir = exe.parent().unwrap_or(std::path::Path::new("."));
+                    let bundled = dir.join("resources");
+                    if cfg!(debug_assertions) && !bundled.join("manifest.json").is_file() {
+                        let cache =
+                            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resource-cache");
+                        if cache.join("manifest.json").is_file() {
+                            return cache;
+                        }
+                    }
+                    bundled
+                });
             gui::launch(
                 root,
                 resources,

@@ -311,7 +311,8 @@ mod tests {
                 );
             }
         };
-        click(&mut app, "微软分库…");
+        click(&mut app, "工具");
+        click(&mut app, "分开导出主词库与短语…");
         finish(&mut app);
         for label in [
             "微软五笔分库预览",

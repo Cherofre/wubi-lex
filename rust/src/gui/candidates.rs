@@ -87,7 +87,7 @@ impl App {
         edit.apply_forward(p)?;
         self.history.record(edit);
         self.dirty = true;
-        self.message = format!("已更新 {code} 的跨表排序，保存项目后保留");
+        self.message = format!("已更新 {code} 的跨表排序，保存方案后保留");
         Ok(())
     }
     pub(super) fn candidates_ui(&mut self, ctx: &egui::Context) {
@@ -211,7 +211,7 @@ impl App {
             );
             ui.separator();
             let Ok(i) = index.groups.binary_search_by(|r| index.rows[r.start].code.cmp(&code)) else {
-                ui.label("没有匹配的候选。直通请到「直通」页查看，长码和快符保留在词库管理中。");
+                ui.label("没有匹配的候选。直通请到「工具 → 查看直通原文」查看，长码和快符保留在码表编辑中。");
                 return;
             };
             let mut rows = index.rows[index.groups[i].clone()].to_vec();
@@ -501,7 +501,7 @@ impl App {
             }
             ui.separator();
             ui.heading("导入的宏");
-            weak_note(ui, "保留小鹤原文，可在词库管理编辑。导入内容不会自动执行，也不会作为普通候选写入微软词库。");
+            weak_note(ui, "保留小鹤原文，可在码表编辑编辑。导入内容不会自动执行，也不会作为普通候选写入微软词库。");
             if let (Some(s), Some(macros)) = (&self.store, &self.candidates.macros) {
                 let matches: Vec<_> = macros
                     .iter()

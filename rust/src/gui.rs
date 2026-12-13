@@ -98,6 +98,8 @@ struct App {
     gbk: bool,
     new_entry_open: bool,
     new_entry: Entry,
+    new_target: Option<usize>,
+    show_sources: bool,
     properties_table: Option<usize>,
     word_conversion: Option<(String, Vec<Edit>)>,
     table_alias: String,
@@ -252,6 +254,15 @@ impl App {
         cc.egui_ctx.set_visuals(egui::Visuals::light());
         cc.egui_ctx.style_mut(|s| {
             s.spacing.item_spacing = egui::vec2(9., 6.);
+            s.spacing.scroll.floating = false;
+            s.spacing.scroll.bar_width = 7.;
+            s.spacing.scroll.bar_inner_margin = 4.;
+            s.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(232, 238, 239);
+            s.visuals.widgets.inactive.fg_stroke.color = Color32::from_rgb(42, 59, 65);
+            s.visuals.widgets.noninteractive.fg_stroke.color = Color32::from_rgb(43, 59, 66);
+            s.visuals.widgets.inactive.bg_stroke =
+                egui::Stroke::new(1., Color32::from_rgb(183, 203, 206));
+            s.visuals.window_corner_radius = egui::CornerRadius::same(8);
             s.spacing.button_padding = egui::vec2(11., 5.);
             s.visuals.panel_fill = SIDEBAR;
             s.visuals.faint_bg_color = Color32::from_rgb(244, 248, 248);
@@ -266,10 +277,8 @@ impl App {
                 .insert(egui::TextStyle::Button, egui::FontId::proportional(16.));
         });
         let mut app = Self::load(root, resources, capture);
-        if (app.capture.is_none() || std::env::args_os().any(|s| s == "--schemes"))
-            && app.store.is_some()
-        {
-            app.tab = 7;
+        if app.capture.is_some() && std::env::args_os().any(|s| s == "--presets") {
+            app.add_scheme();
         }
         if app.capture.is_some()
             && let Some(id) = capture_selected
@@ -361,6 +370,8 @@ impl App {
             gbk: false,
             new_entry_open: false,
             new_entry: Entry::default(),
+            new_target: None,
+            show_sources: false,
             properties_table: None,
             word_conversion: None,
             table_alias: String::new(),
@@ -655,6 +666,7 @@ impl App {
                         self.focus_editor = false;
                     }
                     self.selected_table = i;
+                    self.query_due = None;
                     self.refresh();
                 }
                 Action::Import(paths) => self.start_job(Job::Import(paths, self.gbk), ctx),
@@ -818,7 +830,7 @@ impl App {
                     next.library.home = self.library.home.clone();
                     next.library.active = name;
                     next.library.main_label = self.library.main_label.clone();
-                    next.tab = 7;
+                    next.library.reveal = true;
                     next.close_after_job = closing;
                     next.message = "已打开方案，系统词库未改变".into();
                     #[cfg(windows)]
@@ -865,7 +877,8 @@ impl App {
                     self.install_plan = None;
                     self.preview = None;
                     self.split = None;
-                    self.message = "已更新方案，原内容保留在备份中".into();
+                    self.editor_open = false;
+                    self.message = "已重新加载方案".into();
                 }
                 Ok(Outcome::Split(data, selected)) => {
                     let mut dialog = split::Dialog::new(data, selected);
@@ -1137,8 +1150,21 @@ impl App {
         self.refresh();
         Ok(())
     }
+    fn suggested_table(&self) -> Option<usize> {
+        let tables = &self.store.as_ref()?.project.tables;
+        self.selected_table
+            .or_else(|| {
+                tables
+                    .iter()
+                    .position(|t| t.alias.rsplit(" - ").next() == Some("用户"))
+            })
+            .or_else(|| (tables.len() == 1).then_some(0))
+    }
     fn add_entry(&mut self) -> Result<()> {
-        let i = self.selected_table.context("请先选择表")?;
+        let i = self
+            .new_target
+            .or(self.selected_table)
+            .context("请选择要写入的分表")?;
         let s = self.store.as_mut().context("项目不可用")?;
         operations::validate_entry(&s.project.tables[i].format, &self.new_entry)?;
         let mut entry = self.new_entry.clone();
@@ -1158,6 +1184,10 @@ impl App {
         t.entries.push(entry);
         self.dirty = true;
         self.new_entry_open = false;
+        self.new_target = None;
+        if self.selected_table.is_some() {
+            self.selected_table = Some(i);
+        }
         self.select(id);
         self.refresh();
         Ok(())
@@ -1430,7 +1460,7 @@ impl App {
         if self.install_options_open {
             egui::Modal::new(egui::Id::new("installation_options")).show(ctx, |ui| {
                 ui.heading("高级 · 仅安装主词库");
-                ui.label("如需同时安装用户短语，请取消并进入「我的方案」。");
+                ui.label("如需同时安装用户短语，请取消并选择「安装到微软五笔」。");
                 ui.label(
                     self.output_scope()
                         .and_then(|i| self.store.as_ref()?.project.tables.get(i))
@@ -1512,7 +1542,26 @@ impl App {
         if self.new_entry_open {
             egui::Modal::new(egui::Id::new("new_entry")).show(ctx, |ui| {
                 ui.heading("新增词条");
-                ui.label("填写有效编码和词条后才加入项目，可撤销。");
+                if let Some(store) = &self.store {
+                    let before = self.new_target;
+                    ui.label("写入分表");
+                    egui::ComboBox::from_id_salt("new_target")
+                        .width(270.)
+                        .selected_text(
+                            self.new_target
+                                .and_then(|i| store.project.tables.get(i))
+                                .map_or("请选择分表", |t| t.alias.as_str()),
+                        )
+                        .show_ui(ui, |ui| {
+                            for (i, t) in store.project.tables.iter().enumerate() {
+                                ui.selectable_value(&mut self.new_target, Some(i), &t.alias);
+                            }
+                        });
+                    if before != self.new_target {
+                        self.new_entry.fixed = false;
+                        self.new_entry.weight = None;
+                    }
+                }
                 ui.label("编码");
                 let code_changed = ui.text_edit_singleline(&mut self.new_entry.code).changed();
                 ui.label("词条");
@@ -1525,7 +1574,7 @@ impl App {
                 }
 
                 let flypy = self
-                    .selected_table
+                    .new_target
                     .and_then(|i| {
                         self.store
                             .as_ref()
@@ -1543,7 +1592,7 @@ impl App {
                         ui.add(egui::DragValue::new(w).range(0..=65535));
                     }
                 }
-                if ui.button("加入词条").clicked() {
+                if primary_button(ui, self.new_target.is_some(), "加入词条").clicked() {
                     let result = self.add_entry();
                     if let Err(e) = result {
                         self.error = format!("{e:#}");
@@ -1551,6 +1600,7 @@ impl App {
                 }
                 if ui.button("取消新增").clicked() {
                     self.new_entry_open = false;
+                    self.new_target = None;
                 }
             });
         }
@@ -1831,53 +1881,81 @@ impl App {
                 ui.disable();
             }
             ui.horizontal_wrapped(|ui| {
-                ui.heading("WubiLex");
-                if ui
-                    .add_enabled(
-                        !self.pending_edit(),
-                        egui::Button::selectable(self.tab == 7, "我的方案"),
-                    )
-                    .clicked()
-                {
-                    self.tab = 7;
-                    self.library.names = None;
-                }
-                ui.separator();
-                for (i, label) in [
-                    "词库管理",
-                    "反查与造词",
-                    "原有词库",
-                    "迁移状态",
-                    "候选排序",
-                    "直通",
-                    "个人与同步",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    ui.add_enabled_ui(!self.pending_edit() || i < 4, |ui| {
-                        if ui.selectable_value(&mut self.tab, i, *label).clicked() && i == 4 {
+                ui.add_space(6.);
+                ui.label(RichText::new("WubiLex").color(ACCENT).size(21.).strong());
+                ui.add_space(12.);
+                for (i, label, hint) in [
+                    (0, "码表编辑", "查看全部分表、搜索和编辑词条"),
+                    (4, "候选排序", "调整整套方案中同一编码的候选顺序"),
+                    (1, "反查与造词", "输入汉字查编码，计算词组编码"),
+                    (
+                        6,
+                        "备份与同步",
+                        "在电脑之间合并个人改动，导出手机 iRime 词库",
+                    ),
+                ] {
+                    let r = ui
+                        .add_enabled(
+                            !self.pending_edit() || i == 0,
+                            egui::Button::selectable(self.tab == i, RichText::new(label).size(16.))
+                                .min_size(egui::vec2(0., 34.)),
+                        )
+                        .on_hover_text(hint)
+                        .on_disabled_hover_text("请先应用或放弃编辑草稿");
+                    if r.clicked() {
+                        self.tab = i;
+                        if i == 4 {
                             if let Some(e) = &self.original {
                                 self.candidates.focus(&e.code);
                             } else if !self.code.is_empty() {
                                 self.candidates.focus(&self.code);
                             }
                         }
-                    })
-                    .response
-                    .on_disabled_hover_text("请先应用或放弃编辑草稿");
+                    }
+                }
+                if self.tab == 5 {
+                    ui.selectable_label(true, "直通原文")
+                        .on_hover_text("返回码表编辑可继续查词");
                 }
                 #[cfg(windows)]
                 if let Some(label) = self.hotkey.active() {
                     ui.separator();
                     ui.colored_label(ACCENT, format!("直通  {label}"));
                 }
-                if self.dirty || self.pending_edit() {
-                    ui.separator();
-                    ui.label(RichText::new("● 未保存").color(Color32::from_rgb(168, 92, 12)));
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let clean = !self.dirty && !self.pending_edit();
+                    let has_entries = self
+                        .store
+                        .as_ref()
+                        .is_some_and(|s| s.project.tables.iter().any(|t| !t.entries.is_empty()));
+                    if primary_button(ui, clean && has_entries, "安装到微软五笔…")
+                        .on_hover_text("预览当前整套方案，确认前不会改动系统词库")
+                        .on_disabled_hover_text("请先导入词条并保存方案")
+                        .clicked()
+                    {
+                        self.start_job(Job::SchemePreview, ctx);
+                    }
+                    if ui
+                        .add_enabled(
+                            self.store.is_some(),
+                            egui::Button::new(if clean {
+                                "保存方案"
+                            } else {
+                                "保存修改 *"
+                            }),
+                        )
+                        .on_hover_text("Ctrl+S，保存前会备份")
+                        .clicked()
+                    {
+                        self.save_preview = true;
+                    }
+                });
             });
+            ui.separator();
             ui.horizontal_wrapped(|ui| {
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                ui.spacing_mut().button_padding = egui::vec2(7., 3.);
                 ui.menu_button("项目", |ui| {
                     if ui
                         .add_enabled(!self.pending_edit(), egui::Button::new("新建码表…"))
@@ -1905,7 +1983,8 @@ impl App {
                         ui.close();
                     }
                 });
-                ui.menu_button("导入   ", |ui| {
+                ui.menu_button("导入分表   ", |ui| {
+                    ui.strong("添加到当前方案");
                     if ui
                         .button("导入码表文件…")
                         .on_hover_text(
@@ -1955,17 +2034,6 @@ impl App {
                         ui.small("带 BOM 的文件按 BOM 解码，不猜测其它编码。");
                     });
                 });
-                let save = if self.dirty || self.pending_edit() {
-                    primary_button(ui, self.store.is_some(), "保存项目")
-                } else {
-                    ui.add_enabled(self.store.is_some(), egui::Button::new("保存项目"))
-                };
-                if save
-                    .on_hover_text("Ctrl+S；保存前预览，并先创建唯一备份")
-                    .clicked()
-                {
-                    self.save_preview = true;
-                }
                 if ui
                     .button("导出码表")
                     .on_hover_text("lex / 小鹤 txt / 完整项目 JSON / CSV 等")
@@ -1973,18 +2041,24 @@ impl App {
                 {
                     self.export_open = true;
                 }
-                if ui
-                    .add_enabled(
-                        self.store.is_some() && !self.pending_edit(),
-                        egui::Button::new("微软分库…"),
-                    )
-                    .on_hover_text("预览主词库、特殊短语和旧库同码冲突，分开导出")
-                    .on_disabled_hover_text("请先应用或放弃编辑草稿")
-                    .clicked()
-                {
-                    self.start_job(Job::Split(self.output_scope(), None), ctx);
-                }
                 ui.menu_button("工具", |ui| {
+                    if ui
+                        .add_enabled(!self.pending_edit(), egui::Button::new("查看直通原文…"))
+                        .clicked()
+                    {
+                        self.tab = 5;
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            self.store.is_some() && !self.pending_edit(),
+                            egui::Button::new("分开导出主词库与短语…"),
+                        )
+                        .clicked()
+                    {
+                        ui.close();
+                        self.start_job(Job::Split(self.output_scope(), None), ctx);
+                    }
                     if ui.button("预览微软候选").clicked() {
                         ui.close();
                         if self.pending_edit()
@@ -2057,6 +2131,24 @@ impl App {
                         }
                     }
                 });
+                ui.separator();
+                if self.tab == 0 {
+                    weak_note(ui, "添加方案会新建独立词库，导入分表会加入当前方案。");
+                } else {
+                    let task = match self.tab {
+                        4 => "拖动同码词条调整先后，或将常用词固顶",
+                        1 => "输入字词，查找或计算编码",
+                        6 => "合并电脑上的个人改动，或导出 iRime 词表",
+                        _ => "宏保留在方案中，安装时跳过",
+                    };
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{}   /   {task}", self.library.label()))
+                                .color(ACCENT),
+                        )
+                        .truncate(),
+                    );
+                }
                 if self.gbk {
                     weak_note(ui, "导入使用 GBK");
                 }
@@ -2086,19 +2178,11 @@ impl App {
                 if !self.message.is_empty() {
                     ui.label(RichText::new(&self.message).color(MUTED));
                 }
-                if let Some(s) = &self.store {
-                    let entries = s
-                        .project
-                        .tables
-                        .iter()
-                        .map(|t| t.entries.len())
-                        .sum::<usize>();
-                    ui.label(format!(
-                        "{} 张码表 · {} 条词条 · 匹配 {}",
-                        s.project.tables.len(),
-                        entries,
-                        self.rows.len()
-                    ));
+                if self.message.is_empty() && self.tab == 0 {
+                    weak_note(
+                        ui,
+                        "单击分表预览  ·  双击词条编辑  ·  Ctrl+F 搜索整套方案  ·  Ctrl+S 保存",
+                    );
                 }
                 if !self.marked.is_empty() {
                     ui.separator();
@@ -2106,9 +2190,14 @@ impl App {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let path = self.root.to_string_lossy();
-                    ui.add(
-                        egui::Label::new(RichText::new(path.as_ref()).color(MUTED).size(12.))
-                            .truncate(),
+                    ui.label(
+                        RichText::new(if self.dirty || self.pending_edit() {
+                            "有未保存的修改"
+                        } else {
+                            "工作副本"
+                        })
+                        .color(MUTED)
+                        .small(),
                     )
                     .on_hover_text(format!("工作目录\n{path}"));
                 });
@@ -2158,27 +2247,54 @@ impl App {
         let scope = self
             .selected_table
             .and_then(|i| self.store.as_ref()?.project.tables.get(i))
-            .map(|t| t.alias.clone())
-            .unwrap_or_else(|| "全部码表".into());
+            .map(|t| t.alias.rsplit(" - ").next().unwrap_or(&t.alias).to_owned())
+            .unwrap_or_else(|| "全部分表".into());
         ui.horizontal(|ui| {
-            let heading_width = (ui.available_width() - 210.).max(100.);
+            let heading_width = (ui.available_width()
+                - if self.selected_table.is_some() {
+                    430.
+                } else {
+                    314.
+                })
+            .max(60.);
             ui.allocate_ui_with_layout(
                 egui::vec2(heading_width, 27.),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.set_min_width(heading_width);
-                    ui.add(egui::Label::new(RichText::new(&scope).size(20.).strong()).truncate())
-                        .on_hover_text(&scope);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{}   /   {scope}", self.library.label()))
+                                .size(19.)
+                                .strong(),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(&scope);
                 },
             );
+            if self.selected_table.is_some()
+                && ui
+                    .button("搜全部分表")
+                    .on_hover_text("保留当前搜索条件，显示整套方案的结果")
+                    .clicked()
+            {
+                self.request(Action::Table(None), ctx);
+            }
+            ui.checkbox(&mut self.show_sources, "来源详情")
+                .on_hover_text("显示分类、原始行号和来源文件");
             if ui
                 .add_enabled(
-                    self.selected_table.is_some() && !self.pending_edit(),
+                    self.store
+                        .as_ref()
+                        .is_some_and(|s| !s.project.tables.is_empty())
+                        && !self.pending_edit(),
                     egui::Button::new("添加词条"),
                 )
                 .on_disabled_hover_text("先在左侧选择目标码表，并处理未应用的草稿")
                 .clicked()
             {
+                self.new_target = self.suggested_table();
                 self.new_entry = Entry {
                     code: self.code.trim().into(),
                     word: self.word.trim().into(),
@@ -2208,7 +2324,7 @@ impl App {
                 code_edit.request_focus();
                 self.focus_query = false;
             }
-            ui.label("候选");
+            ui.label("词条");
             let word_edit = ui.add(
                 egui::TextEdit::singleline(&mut self.word)
                     .desired_width(150.)
@@ -2330,6 +2446,9 @@ impl App {
                 self.query_due = None;
                 self.refresh();
             }
+            if (!self.code.is_empty() || !self.word.is_empty()) && ui.button("清空").clicked() {
+                self.reset_query_filters();
+            }
             self.selection_menu(ui);
             let total = self
                 .store
@@ -2369,7 +2488,7 @@ impl App {
         let count = self.marked.len();
         let selection_menu = ui.menu_button(
             if count == 0 {
-                "选择/操作   ".into()
+                "批量操作   ".into()
             } else {
                 format!("已选 {count} 条   ")
             },
@@ -2466,9 +2585,17 @@ impl App {
 
     fn table_sidebar(&mut self, ctx: &egui::Context) {
         egui::SidePanel::left("table_list")
-            .default_width(230.)
-            .width_range(180.0..=400.0)
+            .default_width(252.)
+            .width_range(218.0..=360.0)
+            .frame(
+                egui::Frame::side_top_panel(&ctx.style())
+                    .inner_margin(egui::Margin::symmetric(11, 9))
+                    .fill(SIDEBAR),
+            )
             .show(ctx, |ui| {
+                self.show_library(ui, ctx);
+                ui.add_space(3.);
+                ui.separator();
                 let tables = self
                     .store
                     .as_ref()
@@ -2482,33 +2609,34 @@ impl App {
                     })
                     .unwrap_or_default();
                 let total_entries: usize = tables.iter().map(|(_, _, _, n)| *n).sum();
-                ui.label(RichText::new(format!("当前方案 · {}",self.library.label())).color(ACCENT).strong());
                 ui.horizontal(|ui| {
-                    ui.heading("项目码表");
-                    ui.label(
-                        RichText::new(format!("{} 张", tables.len()))
-                            .color(MUTED)
-                            .small(),
-                    );
+                    ui.strong(format!("{} 张分表", tables.len()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("新建分表").clicked() {
+                            self.table_alias = "用户".into();
+                            self.table_category = "主码".into();
+                            self.create_table_open = true;
+                        }
+                    });
                 });
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.table_query)
-                        .hint_text("搜索码表别名/分类")
-                        .desired_width(ui.available_width()),
-                );
+                if tables.len() > 10 || !self.table_query.is_empty() {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.table_query)
+                            .hint_text("筛选分表名称或分类")
+                            .desired_width(ui.available_width()),
+                    );
+                }
                 if ui
-                    .selectable_label(
-                        self.selected_table.is_none(),
-                        format!("全部码表  ({total_entries})"),
+                    .add_sized(
+                        [ui.available_width(), 30.],
+                        egui::Button::selectable(self.selected_table.is_none(), "全部分表")
+                            .right_text(total_entries.to_string()),
                     )
+                    .on_hover_text("搜索当前方案的所有词条")
                     .clicked()
                 {
                     self.request(Action::Table(None), ctx);
                 }
-                ui.horizontal(|ui|{
-                    ui.add_sized([(ui.available_width()-105.).max(55.),19.],egui::Label::new("码表名称"));
-                    ui.label("词条数");ui.label("可写");
-                }).response.on_hover_text("仅工作副本可写，原始文件只读");
                 let table_query = self.table_query.trim().to_lowercase();
                 let visible: Vec<_> = tables
                     .into_iter()
@@ -2522,23 +2650,86 @@ impl App {
                     weak_note(ui, "没有匹配的码表");
                 }
                 egui::ScrollArea::vertical()
-                    .max_height((ui.available_height() - 185.).max(120.))
+                    .id_salt("members")
+                    .scroll_bar_visibility(
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+                    )
+                    .max_height((ui.available_height() - 51.).max(72.))
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 1.;
+                        ui.spacing_mut().button_padding.y = 3.;
                         for (i, alias, category, n) in visible {
-                            let response=ui.horizontal(|ui|{
-                                let title=alias.rsplit(" - ").next().unwrap_or(&alias);
-                                let name=ui.add_sized([(ui.available_width()-105.).max(55.),22.],egui::Button::selectable(self.selected_table==Some(i),title).truncate());
-                                let count=ui.add_sized([53.,22.],egui::Label::new(n.to_string()).sense(egui::Sense::click()));
-                                let writable=ui.add(egui::Label::new("是").sense(egui::Sense::click()));
-                                name.union(count).union(writable)
-                            }).inner
+                            let title = alias.rsplit(" - ").next().unwrap_or(&alias);
+                            let mut state =
+                                egui::collapsing_header::CollapsingState::load_with_default_open(
+                                    ctx,
+                                    ui.id().with((&self.root, i, &alias)),
+                                    false,
+                                );
+                            let response = ui
+                                .horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 3.;
+                                    ui.spacing_mut().interact_size.y = 27.;
+                                    state
+                                        .show_toggle_button(
+                                            ui,
+                                            egui::collapsing_header::paint_default_icon,
+                                        )
+                                        .on_hover_text("展开预览前 3 条");
+                                    ui.add_sized(
+                                        [ui.available_width(), 27.],
+                                        egui::Button::selectable(
+                                            self.selected_table == Some(i),
+                                            title,
+                                        )
+                                        .right_text(
+                                            RichText::new(n.to_string()).small().color(MUTED),
+                                        )
+                                        .truncate(),
+                                    )
+                                })
+                                .inner
                                 .on_hover_text(format!(
-                                    "{alias} · {category} · {n} 条\n只写工作副本，右键可复制或编辑表属性"
+                                    "{alias} · {category} · {n} 条\n单击查看，右键管理分表"
                                 ));
                             if response.clicked() {
                                 self.request(Action::Table(Some(i)), ctx);
                             }
+                            state.show_body_indented(&response, ui, |ui| {
+                                if let Some(t) =
+                                    self.store.as_ref().and_then(|s| s.project.tables.get(i))
+                                {
+                                    if t.entries.is_empty() {
+                                        weak_note(ui, "空分表");
+                                    }
+                                    for e in t.entries.iter().take(3) {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(format!("{}    {}", e.code, e.word))
+                                                    .color(MUTED)
+                                                    .small(),
+                                            )
+                                            .truncate(),
+                                        );
+                                    }
+                                }
+                            });
                             response.context_menu(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        !self.dirty && !self.pending_edit(),
+                                        egui::Button::new("从方案移出…"),
+                                    )
+                                    .on_disabled_hover_text("请先保存修改")
+                                    .clicked()
+                                {
+                                    self.library.detach = self
+                                        .store
+                                        .as_ref()
+                                        .map(|s| s.project.tables[i].relative_path.clone());
+                                    ui.close();
+                                }
                                 if ui.button("复制码表").clicked() {
                                     self.request(Action::Copy(i), ctx);
                                     ui.close();
@@ -2567,7 +2758,7 @@ impl App {
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    for (label, up) in [("码表上移", true), ("码表下移", false)] {
+                    for (label, up) in [("上移", true), ("下移", false)] {
                         if ui
                             .add_enabled(
                                 self.selected_table.is_some() && !self.pending_edit(),
@@ -2604,6 +2795,27 @@ impl App {
                             self.dirty = true;
                             self.refresh();
                         }
+                    }
+                    if ui
+                        .add_enabled(
+                            self.selected_table.is_some() && !self.dirty && !self.pending_edit(),
+                            egui::Button::new("移出…"),
+                        )
+                        .on_hover_text("从当前方案移出选中的分表")
+                        .on_disabled_hover_text("选择分表并保存修改后可移出")
+                        .clicked()
+                    {
+                        self.library.detach = self.selected_table.and_then(|i| {
+                            Some(
+                                self.store
+                                    .as_ref()?
+                                    .project
+                                    .tables
+                                    .get(i)?
+                                    .relative_path
+                                    .clone(),
+                            )
+                        });
                     }
                 });
             });
@@ -2830,6 +3042,7 @@ impl App {
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(&ctx.style()).fill(WORKSPACE))
             .show(ctx, |ui| {
+                ui.add_space(4.);
                 let scroll_to = self.result_shortcut(ctx);
                 self.query_tools(ui, ctx);
                 ui.separator();
@@ -2860,7 +3073,9 @@ impl App {
             });
     }
     fn workspace_dialog_open(&self) -> bool {
-        self.pending.is_some()
+        self.library.dialog.is_some()
+            || self.library.detach.is_some()
+            || self.pending.is_some()
             || self.close_confirm
             || self.save_preview
             || self.split.is_some()
@@ -2950,14 +3165,22 @@ impl App {
             })
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.set_min_width(760.);
+                ui.set_min_width(if self.show_sources { 880. } else { 555. });
                 ui.spacing_mut().item_spacing.x = 8.;
                 ui.style_mut().interaction.selectable_labels = false;
                 ui.visuals_mut().selection.bg_fill = Color32::from_rgb(221, 238, 235);
                 ui.visuals_mut().selection.stroke.color = Color32::from_rgb(22, 69, 66);
-                let word_width = (ui.available_width() * 0.27).clamp(126., 370.);
+                let word_width = (ui.available_width()
+                    * if self.show_sources { 0.22 } else { 0.36 })
+                .clamp(126., 420.);
+                let ui_width = ui.available_width();
                 let mut table = TableBuilder::new(ui)
-                    .id_salt("result_grid")
+                    .id_salt((
+                        "result_grid",
+                        self.show_sources,
+                        self.selected_table,
+                        &self.root,
+                    ))
                     .striped(true)
                     .resizable(true)
                     .drag_to_scroll(false)
@@ -2968,12 +3191,25 @@ impl App {
                     .column(Column::exact(52.))
                     .column(Column::initial(76.).at_least(55.).clip(true))
                     .column(Column::initial(word_width).at_least(85.).clip(true))
-                    .column(Column::initial(88.).at_least(55.).clip(true))
-                    .column(Column::exact(48.))
-                    .column(Column::initial(62.).at_least(52.).clip(true))
-                    .column(Column::exact(50.))
-                    .column(Column::exact(50.))
-                    .column(Column::remainder().at_least(88.).clip(true));
+                    .column(
+                        Column::initial(if self.show_sources {
+                            105.
+                        } else {
+                            (ui_width * 0.19).max(95.)
+                        })
+                        .at_least(55.)
+                        .clip(true),
+                    )
+                    .column(Column::exact(62.));
+                table = if self.show_sources {
+                    table
+                        .column(Column::initial(124.).at_least(52.).clip(true))
+                        .column(Column::exact(55.))
+                        .column(Column::exact(62.))
+                        .column(Column::remainder().at_least(100.).clip(true))
+                } else {
+                    table.column(Column::remainder().at_least(65.).clip(true))
+                };
                 if let Some(row) = scroll_to {
                     table = table.scroll_to_row(row, None);
                 }
@@ -2997,6 +3233,9 @@ impl App {
                         .enumerate()
                         {
                             let column = column + 1;
+                            if !self.show_sources && matches!(column, 6 | 7 | 9) {
+                                continue;
+                            }
                             header.col(|ui| {
                                 let sorted =
                                     (self.sort_column == column).then_some(self.sort_descending);
@@ -3059,8 +3298,13 @@ impl App {
                                 .on_hover_text(&e.word);
                             });
                             row.col(|ui| {
-                                ui.add(egui::Label::new(&t.alias).truncate())
-                                    .on_hover_text(&t.alias);
+                                ui.add(
+                                    egui::Label::new(
+                                        t.alias.rsplit(" - ").next().unwrap_or(&t.alias),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(&t.alias);
                             });
                             row.col(|ui| {
                                 ui.label(match (e.fixed, e.deleted) {
@@ -3070,25 +3314,27 @@ impl App {
                                     (false, false) => "",
                                 });
                             });
-                            row.col(|ui| {
-                                ui.add(egui::Label::new(&t.category).truncate())
-                                    .on_hover_text(&t.category);
-                            });
+                            if self.show_sources {
+                                row.col(|ui| {
+                                    ui.add(egui::Label::new(&t.category).truncate())
+                                        .on_hover_text(&t.category);
+                                });
+                                row.col(|ui| {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.label(if e.source_line == 0 {
+                                                "新建".into()
+                                            } else {
+                                                e.source_line.to_string()
+                                            });
+                                        },
+                                    );
+                                });
+                            }
                             row.col(|ui| {
                                 ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.label(if e.source_line == 0 {
-                                            "新建".into()
-                                        } else {
-                                            e.source_line.to_string()
-                                        });
-                                    },
-                                );
-                            });
-                            row.col(|ui| {
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    egui::Layout::left_to_right(egui::Align::Center),
                                     |ui| {
                                         ui.label(
                                             e.weight
@@ -3097,22 +3343,25 @@ impl App {
                                     },
                                 );
                             });
-                            row.col(|ui| {
-                                let source = if e.source_path.is_empty() {
-                                    &t.source_path
-                                } else {
-                                    &e.source_path
-                                };
-                                let name = std::path::Path::new(source)
-                                    .file_name()
-                                    .and_then(|s| s.to_str())
-                                    .unwrap_or("未记录");
-                                ui.add(egui::Label::new(name).truncate())
-                                    .on_hover_text(format!(
-                                        "原表来源：{source}\n工作文件：{}",
-                                        t.relative_path
-                                    ));
-                            });
+                            if self.show_sources {
+                                row.col(|ui| {
+                                    let source = if e.source_path.is_empty() {
+                                        &t.source_path
+                                    } else {
+                                        &e.source_path
+                                    };
+                                    let name = std::path::Path::new(source)
+                                        .file_name()
+                                        .and_then(|s| s.to_str())
+                                        .unwrap_or("未记录");
+                                    ui.add(egui::Label::new(name).truncate()).on_hover_text(
+                                        format!(
+                                            "原表来源：{source}\n工作文件：{}",
+                                            t.relative_path
+                                        ),
+                                    );
+                                });
+                            }
                             let hit = row.response();
                             if !toggled && hit.clicked() && ctx.input(|i| i.modifiers.command) {
                                 if !self.marked.remove(&e.id) {
@@ -3152,7 +3401,28 @@ impl App {
     fn reverse_ui(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("反查与智能造词");
-            ui.label("使用所选码表的真实词条与单字全码。请先在词库管理选择一张对应方案的码表。");
+            ui.horizontal(|ui| {
+                ui.label("查找范围");
+                let mut selected = self.selected_table;
+                egui::ComboBox::from_id_salt("reverse_scope")
+                    .selected_text(
+                        selected
+                            .and_then(|i| self.store.as_ref()?.project.tables.get(i))
+                            .map_or("全部分表", |t| t.alias.as_str()),
+                    )
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut selected, None, "全部分表");
+                        if let Some(s) = &self.store {
+                            for (i, t) in s.project.tables.iter().enumerate() {
+                                ui.selectable_value(&mut selected, Some(i), &t.alias);
+                            }
+                        }
+                    });
+                if self.selected_table != selected {
+                    self.request(Action::Table(selected), ctx);
+                    self.reverse_result.clear();
+                }
+            });
             let selected_table = self.selected_table;
             let entries = |store: &Option<Store>| {
                 store
@@ -3162,7 +3432,7 @@ impl App {
                             .tables
                             .iter()
                             .enumerate()
-                            .filter(|(i, _)| selected_table == Some(*i))
+                            .filter(|(i, _)| selected_table.is_none_or(|j| j == *i))
                             .flat_map(|(_, t)| t.entries.clone())
                             .collect::<Vec<_>>()
                     })
@@ -3197,7 +3467,7 @@ impl App {
             }
             ui.separator();
             ui.heading("用词列表补空码");
-            ui.label("每行一个词，仅补不存在的编码。先在词库管理中选择目标码表。");
+            ui.label("每行一个词，仅补不存在的编码。先在上方选择要写入的分表。");
             ui.add(
                 egui::TextEdit::multiline(&mut self.fill_text)
                     .desired_rows(8)
@@ -3338,7 +3608,10 @@ impl eframe::App for App {
             }
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::F)) {
                 self.tab = 0;
-                self.focus_query = true;
+                if self.selected_table.is_some() {
+                    self.request(Action::Table(None), ctx);
+                }
+                self.focus_query = !self.pending_edit();
             }
             if self.tab == 0
                 && self.editor_open
@@ -3355,7 +3628,7 @@ impl eframe::App for App {
                 .filter_map(|f| f.path.clone())
                 .collect::<Vec<_>>()
         });
-        if !dropped.is_empty() && self.word_conversion.is_none() && self.split.is_none() {
+        if !dropped.is_empty() && !self.workspace_dialog_open() && self.worker.is_none() {
             self.request(Action::Import(dropped), ctx);
         }
         self.toolbar(ctx);
@@ -3394,42 +3667,12 @@ impl eframe::App for App {
             4 => self.candidates_ui(ctx),
             5 => self.direct_ui(ctx),
             6 => self.sync_ui(ctx),
-            7 => self.schemes_ui(ctx),
-            2 => {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.heading("原有词库与版本");
-                    ui.label("公共原版词库按来源清单保存。导入创建独立工作副本，编辑不会修改随包原件。");
-                    if self.catalog.is_empty() { ui.label("未装入资源清单。请使用打包版本，或用 --resources 指定 resource-cache 目录。"); }
-                    let mut import = None;
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        for item in &self.catalog {
-                            let name = item["name"].as_str().unwrap_or("未命名");
-                            let path = item["relative_path"].as_str().map(|p| self.resources.join(p));
-                            ui.horizontal(|ui| {
-                                if ui.add_enabled(path.as_ref().is_some_and(|p| p.exists()), egui::Button::new("导入工作副本")).clicked() { import = path; }
-                                ui.label(name);ui.label(format!("{} 条",item["records"].as_u64().unwrap_or(0)));
-                                if let Some(url) = item["source_url"].as_str() { ui.hyperlink_to("来源",url); }
-                            });
-                        }
-                    });
-                    if let Some(p) = import { self.request(Action::Import(vec![p]),ctx); }
-                });
-            }
-            _ => {
-                egui::CentralPanel::default().show(ctx,|ui|{
-            ui.heading("迁移状态与使用边界");ui.label("当前为 Rust 工作副本管理预览。Aardio 仍是完整功能对照，默认入口保持原样。");ui.separator();
-            ui.label("本版：主库与短语分库导出、本地导入、工作副本编辑、排序、标记、用户合并、格式转换、保存与恢复、反查及基础造词。");
-            ui.label("待迁移：网络更新、拆字/笔顺动画、字根图、虚拟键盘、托盘、输入法与双拼。");
-            let available=self.catalog.iter().filter(|item|item["relative_path"].as_str().is_some_and(|p|self.resources.join(p).is_file())).count();
-            ui.label(format!("原版词库：资源目录中可用 {available}/{} 份；原始压缩文件保持只读。",self.catalog.len()));
-            ui.label("在「我的方案」预览主词库和用户短语，安装需要明确确认与管理员授权。临时目标安装/故障回滚/权限还原已测，本机真实安装及输入生效仍待验收。字根字体/图片显示和独立资源许可仍待补。");ui.separator();
-            ui.label("baselines/ 为原始导入；work/ 为工作文件；exports/ 为导出；backups/ 为唯一备份；project.json 为状态。请一并备份根目录。");ui.hyperlink_to("WubiLex 原项目及 MIT 许可证","https://github.com/aardio/wubi-lex");
-        });
-            }
+            _ => self.tables_ui(ctx),
         }
         self.dialogs(ctx);
         self.extra_dialogs(ctx);
         self.split_dialog(ctx);
+        self.scheme_dialogs(ctx);
     }
 }
 pub fn launch(
@@ -3490,6 +3733,141 @@ mod tests {
         a.refresh();
         a
     }
+    #[test]
+    fn library_filters_many_presets_and_searches_across_members() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        let s = a.store.as_mut().unwrap();
+        s.copy_table(0).unwrap();
+        s.project.tables[0].alias = "首选字词".into();
+        s.project.tables[1].alias = "用户".into();
+        s.save().unwrap();
+        for i in 0..16 {
+            let label = format!("方案{i:02}");
+            wubilex_rust::schemes::switch(
+                s,
+                tmp.path(),
+                Some(&label),
+                wubilex_rust::schemes::Mode::New,
+            )
+            .unwrap();
+        }
+        let size = egui::vec2(1080., 680.);
+        a.refresh();
+        let text = run_ui(&mut a, size);
+        assert!(text.iter().any(|s| s == "共 17 套"));
+        a.library.filter = "15".into();
+        let text = run_ui(&mut a, size);
+        assert!(text.iter().any(|s| s == "方案15"));
+        assert!(!text.iter().any(|s| s == "方案14"));
+        let ctx = egui::Context::default();
+        a.code = "aaaa".into();
+        a.perform(Action::Table(Some(0)), &ctx);
+        assert_eq!(a.rows.len(), 1);
+        assert_eq!(a.suggested_table(), Some(0));
+        a.perform(Action::Table(None), &ctx);
+        assert_eq!(a.rows.len(), 2);
+        assert_eq!(a.code, "aaaa");
+        assert_eq!(a.suggested_table(), Some(1));
+        a.new_target = a.suggested_table();
+        a.new_entry = Entry::new("aaaa", "再见");
+        a.add_entry().unwrap();
+        assert_eq!(a.selected_table, None);
+        assert_eq!(a.rows.len(), 3);
+        assert_eq!(
+            a.store.as_ref().unwrap().project.tables[1]
+                .entries
+                .last()
+                .unwrap()
+                .word,
+            "再见"
+        );
+        a.show_sources = true;
+        assert!(
+            run_ui(&mut a, egui::vec2(1400., 850.))
+                .iter()
+                .any(|s| s == "来源文件")
+        );
+    }
+    #[test]
+    fn import_preset_through_picker_creates_a_new_scheme() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        a.store.as_mut().unwrap().save().unwrap();
+        a.resources = tmp.path().to_owned();
+        let path = tmp.path().join("demo.lex");
+        fs::write(
+            &path,
+            wubilex_rust::lex::write(&[Entry::new("ab", "测试")]).unwrap(),
+        )
+        .unwrap();
+        a.catalog =
+            vec![serde_json::json!({"name":"预设词库","relative_path":"demo.lex","records":1})];
+        let ctx = egui::Context::default();
+        let size = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1080., 680.));
+        let frame = |app: &mut App, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(size),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    app.toolbar(ctx);
+                    app.tables_ui(ctx);
+                    app.scheme_dialogs(ctx);
+                },
+            )
+        };
+        let click = |app: &mut App, label: &str| {
+            for _ in 0..3 {
+                frame(app, vec![]);
+            }
+            let output = frame(app, vec![]);
+            let pos = output
+                .shapes
+                .iter()
+                .find_map(|c| match &c.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        Some(t.pos + t.galley.rect.center().to_vec2())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("缺少 {label}"));
+            assert!(size.contains(pos));
+            frame(app, vec![egui::Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+        a.library.dialog = Some(schemes::Dialog::Add);
+        click(&mut a, "导入…");
+        click(&mut a, "创建并打开");
+        let end = Instant::now() + Duration::from_secs(5);
+        while a.worker.is_some() && Instant::now() < end {
+            a.poll_job(&ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(a.error.is_empty(), "{}", a.error);
+        assert_eq!(a.library.active.as_deref(), Some("预设词库"));
+        assert_eq!(a.tab, 0);
+        assert_eq!(a.rows.len(), 1);
+        assert_eq!(
+            Store::open(tmp.path()).unwrap().project.tables[0]
+                .entries
+                .len(),
+            3
+        );
+    }
+
     #[test]
     fn compact_filter_reset_preserves_draft_selection_order_and_project() {
         let temp = tempfile::tempdir().unwrap();
@@ -3925,8 +4303,6 @@ mod tests {
                     app.direct_ui(ctx);
                 } else if app.tab == 6 {
                     app.sync_ui(ctx);
-                } else if app.tab == 7 {
-                    app.schemes_ui(ctx);
                 }
             });
             texts = output
@@ -4075,11 +4451,10 @@ mod tests {
         a.store.as_mut().unwrap().project.tables[0].alias = "首选字词".into();
         a.store.as_mut().unwrap().copy_table(0).unwrap();
         a.selected_table = Some(1);
-        a.tab = 7;
+        a.tab = 0;
         a.refresh();
         let text = run_ui(&mut a, egui::vec2(1080., 680.));
-        for expected in ["共 1 套", "小鹤音形", "2 张分表", "预览整套安装到微软五笔"]
-        {
+        for expected in ["共 1 套", "小鹤音形", "2 张分表", "安装到微软五笔"] {
             assert!(text.iter().any(|s| s.contains(expected)), "{expected}");
         }
     }
@@ -4094,7 +4469,7 @@ mod tests {
             for expected in [
                 "WubiLex",
                 "导入",
-                "保存项目",
+                "保存方案",
                 "项目",
                 "工具",
                 "编码",
@@ -4102,7 +4477,7 @@ mod tests {
                 "匹配",
                 "序号",
                 "标记",
-                "项目码表",
+                "全部分表",
             ] {
                 assert!(
                     texts.iter().any(|t| t.contains(expected)),

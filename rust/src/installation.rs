@@ -1,10 +1,10 @@
 //! Read-only Windows target discovery and workspace-only backup/rollback rehearsal.
 //! No ACL, registry, process termination or writes to real targets are performed.
 use crate::{
-    lex,
+    delivery, lex, phrase,
     storage::{Store, hash},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
 #[derive(Serialize, Deserialize)]
@@ -15,7 +15,21 @@ pub struct Target {
     pub trial: String,
 }
 #[derive(Serialize, Deserialize)]
+pub struct PhraseCandidate {
+    pub first_target: usize,
+    pub candidate: String,
+    pub sha256: String,
+    pub records: usize,
+    pub retained: usize,
+}
+#[derive(Serialize, Deserialize)]
 pub struct Plan {
+    #[serde(default)]
+    pub phrases: Option<PhraseCandidate>,
+    #[serde(default)]
+    pub project_sha256: Option<String>,
+    #[serde(default)]
+    pub incompatible: usize,
     pub version: u32,
     pub id: String,
     pub candidate: String,
@@ -47,6 +61,185 @@ pub fn windows_targets() -> Vec<PathBuf> {
     .filter(|p| p.is_file())
     .collect()
 }
+pub fn user_phrase_targets() -> Result<Vec<PathBuf>> {
+    let dir = PathBuf::from(std::env::var_os("APPDATA").context("找不到当前用户的 AppData")?)
+        .join("Microsoft/InputMethod/Chs");
+    let mut paths = vec![];
+    for name in ["ChsWubiEUDPv1.lex", "ChsWubiEUDPv2.lex"] {
+        let path = dir.join(name);
+        if path.try_exists()? {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
+/// Read each user file once. Split and back up exactly the same bytes.
+pub fn prepare_scheme(
+    store: &mut Store,
+    main: &[PathBuf],
+    users: &[PathBuf],
+    skip: bool,
+) -> Result<(String, Plan)> {
+    let project_sha256 = Some(store.saved_checksum()?);
+    ensure!(!main.is_empty(), "未找到微软五笔主词库，请先启用微软五笔");
+    let mut old = Vec::new();
+    let mut existing = None;
+    for path in users {
+        let bytes = fs::read(path)?;
+        let parsed = phrase::read(&bytes).context("用户短语库格式不受支持，未修改任何原件")?;
+        if let Some(prev) = &existing {
+            let prev: &phrase::Existing = prev;
+            ensure!(
+                prev.rows == parsed.rows && prev.deleted == parsed.deleted,
+                "两份用户短语库内容不一致，请先核对，未覆盖任一份"
+            );
+        }
+        existing = Some(parsed);
+        old.push(bytes);
+    }
+    let split = delivery::split_existing(&store.project, None, existing.unwrap_or_default())?;
+    ensure!(
+        skip || split.excluded.is_empty(),
+        "有 {} 条不兼容编码或宏，请先确认排除并保留报告",
+        split.excluded.len()
+    );
+    ensure!(!split.main.is_empty(), "方案没有可安装的主词库候选");
+    ensure!(
+        split.phrases.is_empty() || !users.is_empty(),
+        "未找到微软五笔用户短语库，请先在微软五笔添加一条自定义短语，再生成计划"
+    );
+    let bytes = lex::write(&split.main)?;
+    ensure!(
+        lex::read(&bytes)?.len() == split.main.len(),
+        "主词库回读校验失败"
+    );
+    let id = uuid::Uuid::new_v4().to_string();
+    let base = format!("installation-sandbox/{id}");
+    let mut plan = Plan {
+        version: 2,
+        id,
+        project_sha256,
+        candidate: format!("{base}/candidate.lex"),
+        candidate_sha256: hash(&bytes),
+        records: split.main.len(),
+        targets: vec![],
+        real_installation: false,
+        phrase_review_required: false,
+        phrase_excluded_count: 0,
+        phrases: None,
+        incompatible: split.excluded.len(),
+    };
+    let mut writes = vec![
+        (plan.candidate.clone(), bytes),
+        (
+            format!("{base}/split-report.json"),
+            serde_json::to_vec_pretty(&split.report)?,
+        ),
+        (
+            format!("{base}/incompatible.json"),
+            serde_json::to_vec_pretty(&split.excluded)?,
+        ),
+    ];
+    for source in main {
+        let bytes = fs::read(source)?;
+        lex::read(&bytes)?;
+        add_target(&mut plan, &mut writes, source, bytes)?;
+    }
+    if !users.is_empty() {
+        let bytes = phrase::write(&split.phrases)?;
+        let file = format!("{base}/phrases.lex");
+        plan.phrases = Some(PhraseCandidate {
+            first_target: plan.targets.len(),
+            candidate: file.clone(),
+            sha256: hash(&bytes),
+            records: split.phrases.len(),
+            retained: split
+                .phrases
+                .iter()
+                .filter(|r| !split.is_project_phrase(r))
+                .count(),
+        });
+        writes.push((file, bytes));
+        for (path, bytes) in users.iter().zip(old) {
+            add_target(&mut plan, &mut writes, path, bytes)?;
+        }
+    }
+    let path = format!("{base}/plan.json");
+    writes.push((path.clone(), serde_json::to_vec_pretty(&plan)?));
+    store.export_batch(writes, "整套方案安装预览与主词库、用户短语原件备份")?;
+    Ok((path, plan))
+}
+
+fn add_target(
+    plan: &mut Plan,
+    writes: &mut Vec<(String, Vec<u8>)>,
+    source: &std::path::Path,
+    bytes: Vec<u8>,
+) -> Result<()> {
+    let i = plan.targets.len();
+    let base = format!("installation-sandbox/{}", plan.id);
+    let snapshot = format!("{base}/original/{i}.lex");
+    let trial = format!("{base}/targets/{i}.lex");
+    let source = source
+        .canonicalize()?
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned();
+    ensure!(
+        !plan
+            .targets
+            .iter()
+            .any(|t| t.source.eq_ignore_ascii_case(&source)),
+        "重复安装目标"
+    );
+    plan.targets.push(Target {
+        source,
+        sha256: hash(&bytes),
+        snapshot: snapshot.clone(),
+        trial: trial.clone(),
+    });
+    writes.push((snapshot, bytes.clone()));
+    writes.push((trial, bytes));
+    Ok(())
+}
+
+impl Plan {
+    pub fn validate_layout(&self) -> Result<()> {
+        ensure!(
+            matches!(self.version, 1 | 2)
+                && !self.real_installation
+                && uuid::Uuid::parse_str(&self.id).is_ok(),
+            "安装计划版本或标识无效"
+        );
+        if let Some(p) = &self.phrases {
+            ensure!(
+                self.version == 2
+                    && p.first_target > 0
+                    && p.first_target < self.targets.len()
+                    && self.targets.len() - p.first_target <= 2
+                    && p.candidate == format!("installation-sandbox/{}/phrases.lex", self.id),
+                "短语计划目标或路径无效"
+            );
+        }
+        Ok(())
+    }
+    pub fn phrase_bytes(&self, store: &Store) -> Result<Option<Vec<u8>>> {
+        self.validate_layout()?;
+        let Some(p) = &self.phrases else {
+            return Ok(None);
+        };
+        let bytes = fs::read(store.resolve(&p.candidate)?)?;
+        ensure!(hash(&bytes) == p.sha256, "短语候选文件已改变");
+        let parsed = phrase::read(&bytes)?;
+        ensure!(
+            parsed.deleted == 0 && parsed.rows.len() == p.records,
+            "短语候选数不符"
+        );
+        Ok(Some(bytes))
+    }
+}
+
 pub fn prepare(store: &mut Store, candidate: &[u8], sources: &[PathBuf]) -> Result<(String, Plan)> {
     prepare_supported(store, candidate, sources, false)
 }
@@ -79,6 +272,9 @@ pub fn prepare_supported(
     let base = format!("installation-sandbox/{id}");
     let mut plan = Plan {
         version: 1,
+        project_sha256: None,
+        phrases: None,
+        incompatible: 0,
         id,
         candidate: format!("{base}/candidate.lex"),
         candidate_sha256: hash(&bytes),
@@ -95,23 +291,10 @@ pub fn prepare_supported(
             serde_json::to_vec_pretty(&excluded)?,
         ));
     }
-    for (i, source) in sources.iter().enumerate() {
+    for source in sources {
         let bytes = fs::read(source)?;
         lex::read(&bytes)?;
-        let snapshot = format!("{base}/original/{i}.lex");
-        let trial = format!("{base}/targets/{i}.lex");
-        plan.targets.push(Target {
-            source: source
-                .canonicalize()?
-                .to_string_lossy()
-                .trim_start_matches(r"\\?\")
-                .into(),
-            sha256: hash(&bytes),
-            snapshot: snapshot.clone(),
-            trial: trial.clone(),
-        });
-        writes.push((snapshot, bytes.clone()));
-        writes.push((trial, bytes));
+        add_target(&mut plan, &mut writes, source, bytes)?;
     }
     let name = format!("{base}/plan.json");
     writes.push((name.clone(), serde_json::to_vec_pretty(&plan)?));
@@ -130,9 +313,11 @@ fn exercise_with_hook(
         plan_path.starts_with("installation-sandbox/"),
         "请选择工作目录安装预览"
     );
-    let plan: Plan = serde_json::from_slice(&fs::read(store.resolve(plan_path)?)?)?;
+    let plan_bytes = fs::read(store.resolve(plan_path)?)?;
+    let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     ensure!(
-        plan.version == 1 && !plan.real_installation && uuid::Uuid::parse_str(&plan.id).is_ok(),
+        plan.validate_layout().is_ok()
+            && plan_path == format!("installation-sandbox/{}/plan.json", plan.id),
         "预览计划无效"
     );
     ensure!(
@@ -150,6 +335,18 @@ fn exercise_with_hook(
         "候选文件已改变，请重新预览"
     );
     lex::read(&candidate)?;
+    let phrases = plan.phrase_bytes(store)?;
+    let data_for = |index: usize| -> &Vec<u8> {
+        if plan
+            .phrases
+            .as_ref()
+            .is_some_and(|p| index >= p.first_target)
+        {
+            phrases.as_ref().unwrap()
+        } else {
+            &candidate
+        }
+    };
     let mut restore = vec![];
     for (i, t) in plan.targets.iter().enumerate() {
         ensure!(
@@ -167,14 +364,15 @@ fn exercise_with_hook(
     store.export_batch(
         plan.targets
             .iter()
-            .map(|t| (t.trial.clone(), candidate.clone()))
+            .enumerate()
+            .map(|(i, t)| (t.trial.clone(), data_for(i).clone()))
             .collect(),
         "安装演练：应用到临时副本",
     )?;
     let applied = (|| -> Result<()> {
-        for t in &plan.targets {
+        for (i, t) in plan.targets.iter().enumerate() {
             ensure!(
-                hash(&fs::read(store.resolve(&t.trial)?)?) == plan.candidate_sha256,
+                fs::read(store.resolve(&t.trial)?)? == *data_for(i),
                 "应用校验失败"
             );
         }
@@ -189,7 +387,7 @@ fn exercise_with_hook(
         );
     }
     let report = format!("{base}rehearsal.json");
-    store.export_batch(vec![(report.clone(),serde_json::to_vec_pretty(&serde_json::json!({"targets":plan.targets.len(),"backup_verified":true,"rollback_verified":true,"real_targets_unchanged":true,"real_installation":false,"simulated_failure":applied.is_err()}))?)],"安装演练验证报告")?;
+    store.export_batch(vec![(report.clone(),serde_json::to_vec_pretty(&serde_json::json!({"plan_sha256":hash(&plan_bytes),"targets":plan.targets.len(),"backup_verified":true,"rollback_verified":true,"real_targets_unchanged":true,"real_installation":false,"simulated_failure":applied.is_err()}))?)],"安装演练验证报告")?;
     applied?;
     Ok(report)
 }

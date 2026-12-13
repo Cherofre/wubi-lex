@@ -2,6 +2,8 @@
 
 状态规则：`旧版已实现/待验` 表示源码存在；`历史移除` 表示默认运行链不存在；`Rust 待实现`、`自动验证`、`UI 验证`独立记录。未运行的验收不能记为通过。
 
+2026-12-13 「我的方案」按整套输入方案组织分表。原工作目录保留为默认方案，新建和复制方案独立保存。Windows 默认使用 wgpu 的 Direct3D 12 后端和 FIFO 呈现，保留 OpenGL 兼容参数。已检查两种模式的多帧读回，屏幕端长期闪白仍需用户验收。
+
 2026-12-13 Rust 开发版增加「个人与同步」。个人文件按编码、词条及完整编码排序分别合并。iRime 适配已有小鹤方案的 UTF-8 双表，首次迁入只读，日常由电脑生成手机文件。操作和兼容限制见 [Rust 说明](../../rust/README.md#个人与同步)。
 
 2026-12-13 直通支持用户主动启用的跨应用快捷键。由独立线程使用 [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey) 接收组合键，小窗只处理自身输入。仅通过 [ImmDisableIME](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immdisableime) 关闭该线程的 IME。若 [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) 后未取得前台焦点则取消。用户桌面上的物理快捷键、焦点交接和实际启动待验。
@@ -23,7 +25,8 @@
 | 本地/网络浏览、下载、更新 | lib/app/lexContents.aardio；lexNetContents.aardio | HTTP index.json、lex.lzma、AppData 工作词库 | storage.rs；gui.rs；tools/fetch_original_resources.py | 下载解压校验，离线错误，工作副本 | 本地导入和浏览已实现；构建下载已验证；GUI 在线更新待实现 |
 | 复制独立 .lex 文件 | lib/app/lexContents.aardio:copyByIndex；dlg/dict/lex.aardio | 原 .lex | storage.rs:copy_table；gui.rs | 编辑副本后原件 SHA 不变，写入路径不同 | Rust 自动验证通过；真实点击待验 |
 | .lex 读写、候选、权重、编辑 | lib/wubi/lexFile.aardio:addFile/saveLex；dlg/dict/wordWeight.aardio | imscwubi 文件、word-weight.lzma | lex.rs；operations.rs；history.rs；gui.rs 编辑器 | lex_probe 逐条解析，顺序/0权重/重复/非BMP/坏文件 | Rust 36 库 4,645,654 条往返通过；编辑逻辑与同码重排/无关权重/无操作保护已测；自动/显式权重可选；额外权重库未提供，UI 待验 |
-| 系统安装与恢复 | lib/tsfUtil.aardio；dlg/dict/lex.aardio | System32/SysWOW64 IME 文件、ACL/TSF | installation.rs；system_install.rs/ps1；jobs.rs；gui.rs | 同一执行器临时目标安装/恢复/权限/冲突；不改本机 | Rust 只读预览、管理员安装/还原入口、原件/权限备份与故障恢复已实现；临时目标与拒写 DACL 验证通过；真实 UAC/系统目标/输入生效、完整短语迁移及 UI 待验 |
+| 方案管理 | 新增 | 独立工作根目录 | schemes.rs、gui/schemes.rs | 复制隔离、重开、拒绝同名与路径越界、1080×680 布局测试 | 已实现，真实切换操作待验 |
+| 系统安装与恢复 | lib/tsfUtil.aardio；dlg/dict/lex.aardio | System32/SysWOW64 IME 文件、ACL/TSF | installation.rs；system_install.rs/ps1；jobs.rs；gui.rs | 同一执行器临时目标安装/恢复/权限/冲突；不改本机 | Rust 只读预览、管理员安装/还原入口、原件/权限备份与故障恢复已实现；临时目标与拒写 DACL 验证通过；主库与用户短语按不同候选分别写入，临时四目标安装、故障回滚和还原已测，真实 UAC 与候选待验 |
 | 短语、特殊字符数组与多行文本 | lib/wubi/phrase.aardio；dlg/dict/phrase.aardio | mschxudp v1/v2、日期变量 | phrase.rs、gui/split.rs、delivery.rs | 二进制/文本往返、$[]、名次、UTF-16 | 旧版写入布局及默认短语验证通过，真实系统文件变体和日期展开待验 |
 | 智能造词、空码补词、郑码/表形码算法 | lib/wubi/lexFile.aardio:combine/combineZhengma/combineBxm；dlg/dict/lex.aardio | 单字全码、词频/流行词来源 | algorithms.rs；gui.rs 反查 | 2/3/4+字词，缺字、非空码不写 | Rust 基础算法和给定词列表补空码自动验证；在线词频/智能筛选尚未迁移 |
 | 文本方向、一行多码/多词、CSV、JSON、LZMA | lib/wubi/lexFile.aardio:addText/getTableData；lib/app/lexContents.aardio:addFile | UTF16/UTF8/旧编码 | formats.rs；gui.rs 导入/导出 | 格式矩阵、百分号空白转义、权重往返 | Rust 基本方向、多码/多词、CSV/JSON/LZMA、UTF16 已测；极点/YAML/INI 全变体、反向带权重待补；GBK 显式导入选择已接入；旧变体仍待验证 |
@@ -59,8 +62,8 @@
 
 | 未完成能力 | 具体原因 / 下一步 | 过渡方案 |
 |---|---|---|
-| 真实系统安装验收与完整短语迁移 | 管理员安装/原件还原已实现，同一执行器临时目标与 ACL 恢复已测；真实 UAC/TrustedInstaller 目标/Windows 输入候选及短语协议待验或待补 | Rust 提供明确确认的安装入口，短语编码默认阻止或明确排除并存报告；开发不替换本机系统词库；完整短语仍使用旧版 |
-| 短语、特殊数组、日期变量 | mschxudp v1/v2 是独立协议，普通 lex 不能表达；需专用解析器及变量展开差分测试 | Rust 已可选择旧短语副本合并、预览和导出，安装与系统变量展开待验 |
+| 真实系统安装验收与完整短语迁移 | 管理员安装/原件还原已实现，同一执行器临时目标与 ACL 恢复已测；真实 UAC/TrustedInstaller 目标/Windows 输入候选及短语协议待验或待补 | 整套安装自动合并已有用户短语并演练回滚。高级主库入口单独排除短语。开发不替换本机词库 |
+| 短语、特殊数组、日期变量 | mschxudp v1/v2 是独立协议，普通 lex 不能表达；需专用解析器及变量展开差分测试 | Rust 已支持双表合并、导出及整套方案安装，真实候选与系统变量展开待验 |
 | 托盘、全局热键、切换与原设置 | 已实现直通全局快捷键，原版托盘、Ctrl+F2、TSF 和注册表设置待迁移 | 使用旧版托盘、热键与设置；两程序并存 |
 | 英文/五笔/拼音、双拼方案 | 方案枚举、注册表安装/撤销与 TSF 配置未迁移 | 继续旧版菜单或 Windows 输入法设置 |
 | 拆字、笔顺、虚拟键盘、字根图、帮助 | tar 资源尚未建立字符/版本映射与动画播放器；网络字体/图片仍需获取及许可核对 | 保留旧版反查图解/帮助；Rust 基础文本反查可用 |

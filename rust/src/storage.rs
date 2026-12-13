@@ -515,6 +515,17 @@ impl Store {
         self.project.tables.push(t);
         Ok(self.project.tables.len() - 1)
     }
+    pub(crate) fn saved_checksum(&self) -> Result<String> {
+        let expected = self
+            .hashes
+            .get("project.json")
+            .context("请先保存整套方案")?;
+        ensure!(
+            hash(&fs::read(self.resolve("project.json")?)?) == *expected,
+            "方案已在其他窗口保存，请重新打开项目"
+        );
+        Ok(expected.clone())
+    }
     pub fn save(&mut self) -> Result<Vec<String>> {
         let previous = if let Some(expected) = self.hashes.get("project.json") {
             let bytes = fs::read(self.resolve("project.json")?)?;

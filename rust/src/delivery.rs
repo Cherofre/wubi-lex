@@ -41,7 +41,7 @@ fn filename(name: &str) -> String {
         clean.into()
     }
 }
-fn check_name(name: &str) -> Result<()> {
+pub(crate) fn check_name(name: &str) -> Result<()> {
     ensure!(
         !name.is_empty() && !name.contains(['/', '\\', ':']) && filename(name) == name,
         "请填写有效文件名或导出目录名"
@@ -54,12 +54,21 @@ pub fn preview_split(
     selected: Option<usize>,
     source: Option<&std::path::Path>,
 ) -> Result<phrase::Split> {
-    let output = ranking::build(project, selected)?;
-    let mut existing = if let Some(path) = source {
+    let existing = if let Some(path) = source {
         phrase::read_input(&std::fs::read(path).context("读取旧短语库失败")?)?
     } else {
         Default::default()
     };
+    let mut split = split_existing(project, selected, existing)?;
+    split.source = source.map(std::fs::canonicalize).transpose()?;
+    Ok(split)
+}
+pub(crate) fn split_existing(
+    project: &Project,
+    selected: Option<usize>,
+    mut existing: phrase::Existing,
+) -> Result<phrase::Split> {
+    let output = ranking::build(project, selected)?;
     let original = existing.rows.len();
     if original > 0 {
         // A phrase from an older backup must not restore a user deletion.
@@ -78,7 +87,6 @@ pub fn preview_split(
     }
     let suppressed = original - existing.rows.len();
     let mut split = phrase::split(output, existing)?;
-    split.source = source.map(std::fs::canonicalize).transpose()?;
     split.report.suppressed = suppressed;
     Ok(split)
 }

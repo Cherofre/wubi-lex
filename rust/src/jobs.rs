@@ -13,6 +13,8 @@ use wubilex_rust::{
 };
 use wubilex_rust::{irime, personal};
 pub enum Job {
+    Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
+    SchemePreview,
     PersonalExport,
     MobileExport(bool),
     SyncPreview(PathBuf, bool),
@@ -38,6 +40,7 @@ pub enum Job {
     BackupPreview(String),
 }
 pub enum Outcome {
+    Switched(Option<String>),
     SyncPreview(Arc<personal::Plan>),
     Changed(String),
     Saved(usize),
@@ -95,6 +98,25 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                     .as_mut()
                     .ok_or_else(|| anyhow::anyhow!("项目无法打开；请选择完整快照恢复"))?;
                 match job {
+                    Job::Scheme(home, name, mode) => {
+                        *status.lock().unwrap() = "打开独立方案".into();
+                        let next = wubilex_rust::schemes::switch(s, &home, name.as_deref(), mode)?;
+                        *s = next;
+                        Ok(Outcome::Switched(name))
+                    }
+                    Job::SchemePreview => {
+                        *status.lock().unwrap() =
+                            "合并全部分表和旧短语，备份安装目标并演练回滚".into();
+                        let (path, plan) = installation::prepare_scheme(
+                            s,
+                            &installation::windows_targets(),
+                            &installation::user_phrase_targets()?,
+                            true,
+                        )?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
+                        installation::exercise(s, &path)?;
+                        Ok(Outcome::Installation(path, plan))
+                    }
                     Job::PersonalExport => Ok(Outcome::Exported(format!(
                         "个人文件已写入 {}",
                         personal::export(s)?

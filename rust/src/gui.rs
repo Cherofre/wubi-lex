@@ -1,6 +1,7 @@
 mod candidates;
 #[cfg(windows)]
 mod hotkey;
+mod schemes;
 mod split;
 mod sync;
 use crate::jobs::{self, Job, Outcome, Worker};
@@ -38,6 +39,7 @@ enum Action {
     Restore(String),
 }
 struct App {
+    library: schemes::Pane,
     sync: sync::Pane,
     candidates: candidates::Pane,
     split: Option<split::Dialog>,
@@ -257,14 +259,22 @@ impl App {
             s.visuals.selection.bg_fill = Color32::from_rgb(205, 230, 226);
             s.visuals.selection.stroke = egui::Stroke::new(1., Color32::from_rgb(20, 79, 73));
             s.text_styles
+                .insert(egui::TextStyle::Small, egui::FontId::proportional(13.));
+            s.text_styles
                 .insert(egui::TextStyle::Body, egui::FontId::proportional(16.));
             s.text_styles
                 .insert(egui::TextStyle::Button, egui::FontId::proportional(16.));
         });
         let mut app = Self::load(root, resources, capture);
+        if (app.capture.is_none() || std::env::args_os().any(|s| s == "--schemes"))
+            && app.store.is_some()
+        {
+            app.tab = 7;
+        }
         if app.capture.is_some()
             && let Some(id) = capture_selected
         {
+            app.tab = 0;
             app.select(id);
             app.editor_open = true;
         }
@@ -275,11 +285,24 @@ impl App {
             Ok(s) => (Some(s), String::new()),
             Err(e) => (None, format!("{e:#}")),
         };
+        Self::with_store(root, resources, capture, store, error)
+    }
+    fn with_store(
+        root: PathBuf,
+        resources: PathBuf,
+        capture: Option<PathBuf>,
+        store: Option<Store>,
+        error: String,
+    ) -> Self {
         let catalog = fs::read(resources.join("manifest.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let mut app = Self {
+            library: schemes::Pane {
+                home: root.clone(),
+                ..Default::default()
+            },
             root,
             store,
             error,
@@ -381,6 +404,7 @@ impl App {
         self.draft != self.original
     }
     fn refresh(&mut self) {
+        self.library.update_label(self.store.as_ref());
         self.candidates.invalidate();
         self.rows.clear();
         let Some(s) = &self.store else {
@@ -781,6 +805,28 @@ impl App {
             self.store = done.store;
             self.sync.reset(None);
             match done.result {
+                Ok(Outcome::Switched(name)) => {
+                    let closing = self.close_after_job;
+                    let root = self.store.as_ref().unwrap().root.clone();
+                    let mut next = Self::with_store(
+                        root,
+                        self.resources.clone(),
+                        None,
+                        self.store.take(),
+                        String::new(),
+                    );
+                    next.library.home = self.library.home.clone();
+                    next.library.active = name;
+                    next.library.main_label = self.library.main_label.clone();
+                    next.tab = 7;
+                    next.close_after_job = closing;
+                    next.message = "已打开方案，系统词库未改变".into();
+                    #[cfg(windows)]
+                    {
+                        std::mem::swap(&mut next.hotkey, &mut self.hotkey);
+                    }
+                    *self = next;
+                }
                 Ok(Outcome::SyncPreview(plan)) => self.sync.reset(Some(plan)),
                 Ok(Outcome::Changed(message)) => {
                     self.dirty = true;
@@ -800,6 +846,7 @@ impl App {
                     self.dirty = false;
                     self.history.mark_saved();
                     self.save_preview = false;
+                    self.install_open = false;
                     self.message = format!("已保存，新增 {n} 份备份；项目事务完成");
                     if self.close_confirm {
                         self.close_confirm = false;
@@ -1379,7 +1426,8 @@ impl App {
     fn extra_dialogs(&mut self, ctx: &egui::Context) {
         if self.install_options_open {
             egui::Modal::new(egui::Id::new("installation_options")).show(ctx, |ui| {
-                ui.heading("生成系统安装计划");
+                ui.heading("高级 · 仅安装主词库");
+                ui.label("如需同时安装用户短语，请取消并进入「我的方案」。");
                 ui.label(
                     self.output_scope()
                         .and_then(|i| self.store.as_ref()?.project.tables.get(i))
@@ -1418,7 +1466,7 @@ impl App {
                 ui.heading(if restore {"还原 Windows 系统词库"} else {"安装到 Windows 系统词库"});
                 ui.label("此操作会请求管理员授权并修改下列系统文件。保留独立备份和原权限，失败时尝试恢复。完成后请注销并重新登录，以重新加载输入法。");
                 if let Some((path,plan))=&self.install_plan {
-                    ui.label(format!("{} 条候选；明确排除 {} 条需短语转换的词条。",plan.records,plan.phrase_excluded_count));
+                    ui.label(format!("主词库 {} 条，用户短语 {} 条，排除不兼容项 {} 条，另行排除短语 {} 条。",plan.records,plan.phrases.as_ref().map_or(0,|p|p.records),plan.incompatible,plan.phrase_excluded_count));
                     for target in &plan.targets {ui.label(&target.source);}
                     ui.label(format!("备份与报告：{path}"));
                 }
@@ -1720,20 +1768,39 @@ impl App {
             let mut rebuild = false;
             let mut install = false;
             let mut restore = false;
-            egui::Window::new("安装预览与副本回滚").open(&mut self.install_open).default_width(780.).show(ctx,|ui|{
-                ui.label(format!("候选词库 {} 条；检测到 {} 个实际系统目标。",plan.records,plan.targets.len()));
-                ui.label("预览只读取系统文件，在工作目录保存原件副本。演练只改临时副本，不修改真实系统词库。");
+            let clean = !self.dirty && !self.pending_edit();
+            egui::Window::new("安装预览与副本回滚").open(&mut self.install_open).default_width(780.).vscroll(true).show(ctx,|ui|{
+                ui.strong(format!("检测到 {} 个安装目标",plan.targets.len()));
+                if plan.version==1{ui.label(format!("仅主词库 {} 条",plan.records));}
+                ui.label("预览和演练只写工作目录。安装会替换下列文件，原件和权限记录会保留。");
                 for t in &plan.targets {ui.label(&t.source).on_hover_text(format!("原件 SHA-256：{}",t.sha256));}
                 if plan.targets.is_empty(){ui.label("没有可验证的系统目标；可导出 lex，但不能冒充安装或恢复已通过。");}
                 if plan.phrase_review_required {ui.label("含需短语转换的 z 编码或特殊键名候选；当前计划禁止真实安装。");}
                 if plan.phrase_excluded_count>0 {ui.label(format!("已明确排除 {} 条短语编码；完整项目保留，报告在该计划目录 phrase-excluded.json。",plan.phrase_excluded_count));}
+                if plan.version==2{
+                    ui.heading("整套方案 · 主词库与用户短语");
+                    if let Some(p)=&plan.phrases{
+                        ui.label(format!("主词库 {} 条   ·   短语 {} 条（含保留的旧短语 {} 条）",plan.records,p.records,p.retained));
+                    }
+                    else{ui.label(format!("主词库 {} 条，不改用户短语。",plan.records));}
+                    ui.label(format!("直通宏、长码和特殊编码共 {} 条不写入微软五笔，原方案保留。详情见 incompatible.json。",plan.incompatible));
+                    if self.root.join(path).with_file_name("rehearsal.json").is_file(){
+                        ui.colored_label(ACCENT,"已完成副本安装与回滚演练");
+                    }
+                }else{
                 ui.checkbox(&mut self.install_exclude_phrases,"明确排除需要独立短语转换的候选，并保存完整排除报告");
                 rebuild=ui.button("按当前选择重新生成安装计划").clicked();
+                }
                 ui.label(format!("计划与原件备份：{path}"));
+                if ui.small_button("复制计划目录路径").clicked() && let Some(folder)=self.root.join(path).parent(){
+                    ctx.copy_text(folder.to_string_lossy().trim_start_matches(r"\\?\").to_string());
+                }
                 run=ui.add_enabled(!plan.targets.is_empty(),egui::Button::new("演练副本应用与回滚")).clicked();
-                install=ui.add_enabled(!plan.targets.is_empty() && !plan.phrase_review_required,egui::Button::new("安装到系统（管理员）")).clicked();
+                let started=self.root.join(path).with_file_name("system-journal.json").exists();
+                let rehearsed=plan.version==1||self.root.join(path).with_file_name("rehearsal.json").is_file();
+                install=ui.add_enabled(!started&&rehearsed&&clean&&!plan.targets.is_empty() && !plan.phrase_review_required,egui::Button::new(if plan.version==2{"安装整套到微软五笔（管理员）"}else{"安装主词库（管理员）"})).clicked();
                 restore=ui.add_enabled(self.root.join(path).parent().is_some_and(|p|p.join("system-journal.json").is_file()),egui::Button::new("还原此计划的系统原件（管理员）")).clicked();
-                ui.label("安装仅修改本计划列出的系统词库，保留并恢复原权限；请注销后重新登录。实际输入候选生效需要另行验收。");
+                weak_note(ui,"安装后请注销并重新登录。要还原，请在「工具」中打开此计划。");
             });
             let path = path.clone();
             if run {
@@ -1759,8 +1826,18 @@ impl App {
             if self.worker.is_some() {
                 ui.disable();
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.heading("WubiLex");
+                if ui
+                    .add_enabled(
+                        !self.pending_edit(),
+                        egui::Button::selectable(self.tab == 7, "我的方案"),
+                    )
+                    .clicked()
+                {
+                    self.tab = 7;
+                    self.library.names = None;
+                }
                 ui.separator();
                 for (i, label) in [
                     "词库管理",
@@ -1914,7 +1991,18 @@ impl App {
                             self.start_job(Job::Preview(self.output_scope()), ctx);
                         }
                     }
-                    if ui.button("系统安装与还原…").clicked() {
+                    if ui
+                        .add_enabled(
+                            !self.dirty && !self.pending_edit(),
+                            egui::Button::new("预览整套安装到微软五笔…"),
+                        )
+                        .on_disabled_hover_text("请先保存方案")
+                        .clicked()
+                    {
+                        ui.close();
+                        self.start_job(Job::SchemePreview, ctx);
+                    }
+                    if ui.button("高级 · 仅安装主词库…").clicked() {
                         ui.close();
                         if self.pending_edit()
                             && let Err(e) = self.apply()
@@ -2390,6 +2478,7 @@ impl App {
                     })
                     .unwrap_or_default();
                 let total_entries: usize = tables.iter().map(|(_, _, _, n)| *n).sum();
+                ui.label(RichText::new(format!("当前方案 · {}",self.library.label())).color(ACCENT).strong());
                 ui.horizontal(|ui| {
                     ui.heading("项目码表");
                     ui.label(
@@ -3301,6 +3390,7 @@ impl eframe::App for App {
             4 => self.candidates_ui(ctx),
             5 => self.direct_ui(ctx),
             6 => self.sync_ui(ctx),
+            7 => self.schemes_ui(ctx),
             2 => {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     ui.heading("原有词库与版本");
@@ -3325,10 +3415,10 @@ impl eframe::App for App {
                 egui::CentralPanel::default().show(ctx,|ui|{
             ui.heading("迁移状态与使用边界");ui.label("当前为 Rust 工作副本管理预览。Aardio 仍是完整功能对照，默认入口保持原样。");ui.separator();
             ui.label("本版：主库与短语分库导出、本地导入、工作副本编辑、排序、标记、用户合并、格式转换、保存与恢复、反查及基础造词。");
-            ui.label("待迁移：网络更新、短语系统安装、拆字/笔顺动画、字根图、虚拟键盘、托盘、输入法与双拼。");
+            ui.label("待迁移：网络更新、拆字/笔顺动画、字根图、虚拟键盘、托盘、输入法与双拼。");
             let available=self.catalog.iter().filter(|item|item["relative_path"].as_str().is_some_and(|p|self.resources.join(p).is_file())).count();
             ui.label(format!("原版词库：资源目录中可用 {available}/{} 份；原始压缩文件保持只读。",self.catalog.len()));
-            ui.label("系统安装与还原入口已提供，默认不执行；需明确确认和管理员授权。短语编码默认阻止，明确排除会另存报告。临时目标安装/故障回滚/权限还原已测，本机真实安装及输入生效仍待验收。字根字体/图片显示和独立资源许可仍待补。");ui.separator();
+            ui.label("在「我的方案」预览主词库和用户短语，安装需要明确确认与管理员授权。临时目标安装/故障回滚/权限还原已测，本机真实安装及输入生效仍待验收。字根字体/图片显示和独立资源许可仍待补。");ui.separator();
             ui.label("baselines/ 为原始导入；work/ 为工作文件；exports/ 为导出；backups/ 为唯一备份；project.json 为状态。请一并备份根目录。");ui.hyperlink_to("WubiLex 原项目及 MIT 许可证","https://github.com/aardio/wubi-lex");
         });
             }
@@ -3350,8 +3440,24 @@ pub fn launch(
             .with_min_inner_size([1080., 680.]),
         ..Default::default()
     };
+    #[cfg(windows)]
+    let options = {
+        let mut opts = options;
+        if std::env::args_os().any(|arg| arg == "--opengl") {
+            opts.renderer = eframe::Renderer::Glow;
+        } else {
+            opts.renderer = eframe::Renderer::Wgpu;
+            opts.wgpu_options.present_mode = wgpu::PresentMode::Fifo;
+            if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) =
+                &mut opts.wgpu_options.wgpu_setup
+            {
+                setup.instance_descriptor.backends = wgpu::Backends::DX12;
+            }
+        }
+        opts
+    };
     eframe::run_native(
-        "WubiLex Rust · 迁移预览",
+        "WubiLex · 码表方案",
         options,
         Box::new(move |cc| {
             Ok(Box::new(App::new(
@@ -3815,6 +3921,8 @@ mod tests {
                     app.direct_ui(ctx);
                 } else if app.tab == 6 {
                     app.sync_ui(ctx);
+                } else if app.tab == 7 {
+                    app.schemes_ui(ctx);
                 }
             });
             texts = output
@@ -3954,6 +4062,22 @@ mod tests {
         let reopened = Store::open(temp.path()).unwrap();
         assert_eq!(reopened.project.rankings["xx"].pin.as_deref(), Some("新词"));
         assert_eq!(reopened.project.tables[1].entries[0].word, "新词");
+    }
+
+    #[test]
+    fn whole_scheme_is_distinct_from_the_selected_member() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        a.store.as_mut().unwrap().project.tables[0].alias = "首选字词".into();
+        a.store.as_mut().unwrap().copy_table(0).unwrap();
+        a.selected_table = Some(1);
+        a.tab = 7;
+        a.refresh();
+        let text = run_ui(&mut a, egui::vec2(1080., 680.));
+        for expected in ["共 1 套", "小鹤音形", "2 张分表", "预览整套安装到微软五笔"]
+        {
+            assert!(text.iter().any(|s| s.contains(expected)), "{expected}");
+        }
     }
 
     #[test]

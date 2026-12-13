@@ -47,6 +47,7 @@ function Put-Target([string]$path,[byte[]]$bytes,[string[]]$allowed,[string]$sdd
     try {
         try { $stream = [IO.FileStream]::new($path,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) }
         catch [UnauthorizedAccessException] {
+            if ($path -in $userTargets) { throw '用户短语文件无法写入，请确认当前用户和文件占用状态' }
             $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
             $owner = Get-Acl -LiteralPath $path
             $owner.SetOwner($identity)
@@ -109,7 +110,7 @@ try {
     $plan=$WubiUtf8.GetString($planBytes) | ConvertFrom-Json
     $id=[guid]::Parse($plan.id).ToString()
     $base=[IO.Path]::Combine($WubiRoot,'installation-sandbox',$id)
-    if ($WubiPlanPath -ne [IO.Path]::Combine($base,'plan.json') -or $plan.version -ne 1 -or $plan.real_installation) {throw '安装计划路径/版本无效'}
+    if ($WubiPlanPath -ne [IO.Path]::Combine($base,'plan.json') -or $plan.version -notin @(1,2) -or $plan.real_installation) {throw '安装计划路径/版本无效'}
     if ($plan.phrase_review_required -and $WubiOperation -eq 'install') {throw '候选含需要短语转换的编码；请先明确排除并重新预览'}
     if (@($plan.targets).Count -eq 0) {throw '没有系统安装目标'}
     $win=[Environment]::GetFolderPath('Windows')
@@ -121,6 +122,20 @@ try {
         $allowedTargets=@(); foreach ($dir in @('InputMethod\CHS','System32\InputMethod\CHS','SysWOW64\InputMethod\CHS')) { foreach ($name in @('ChsWubi.lex','ChsWubiNew.lex')) { $allowedTargets += [IO.Path]::Combine($win,$dir,$name) } }
         $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
         if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw '系统安装需要管理员授权'}
+    }
+    $phraseDir = if ($WubiTestRoot) { $WubiTestRoot } else { [IO.Path]::Combine([Environment]::GetFolderPath('ApplicationData'),'Microsoft\InputMethod\Chs') }
+    $userTargets=@([IO.Path]::Combine($phraseDir,'ChsWubiEUDPv1.lex'),[IO.Path]::Combine($phraseDir,'ChsWubiEUDPv2.lex'))
+    $firstPhrase=@($plan.targets).Count
+    $phraseBytes=$null
+    if ($plan.version -eq 2 -and $null -ne $plan.phrases) {
+        $firstPhrase=[int]$plan.phrases.first_target
+        if ($firstPhrase -le 0 -or $firstPhrase -ge @($plan.targets).Count -or $plan.phrases.candidate -ne "installation-sandbox/$id/phrases.lex") {throw '短语分库范围或路径无效'}
+        if ($WubiOperation -eq 'install') {
+            $phrasePath=[IO.Path]::Combine($base,'phrases.lex')
+            No-Links $phrasePath
+            $phraseBytes=[IO.File]::ReadAllBytes($phrasePath)
+            if ((Hash-Bytes $phraseBytes) -ne $plan.phrases.sha256) {throw '短语候选已改变'}
+        }
     }
     $mutex=[Threading.Mutex]::new($false, $(if ($WubiTestRoot) {'Local\WubiLexTest-'+$id} else {'Global\WubiLexRustSystemInstall'}))
     try { $locked=$mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked=$true }
@@ -135,10 +150,17 @@ try {
     }
     $journalPath=[IO.Path]::Combine($base,'system-journal.json')
     No-Links $journalPath
-    $seen=@{}; $index=0
+    $seen=@{}; $index=0; $expectedHashes=@()
     foreach ($target in $plan.targets) {
         $path=[IO.Path]::GetFullPath($target.source)
-        if ($path -notin $allowedTargets -or $seen.ContainsKey($path)) {throw "拒绝非系统目标或重复目标：$path"}; $seen[$path]=$true
+        if ($index -lt $firstPhrase) {
+            $validTarget=$path -in $allowedTargets
+            $expectedHashes += $plan.candidate_sha256
+        } else {
+            $validTarget=$path -in $userTargets
+            $expectedHashes += $plan.phrases.sha256
+        }
+        if (!$validTarget -or $path -ne $target.source -or $seen.ContainsKey($path)) {throw "拒绝非系统目标或重复目标：$path"}; $seen[$path]=$true
         No-Links $path
         $snapshot=[IO.Path]::Combine($base,'original',"$index.lex")
         if ($target.snapshot -ne "installation-sandbox/$id/original/$index.lex") {throw '备份路径无效'}
@@ -161,14 +183,17 @@ try {
         if ($journal.plan_hash -ne $WubiPlanHash -or $journal.candidate_hash -ne $plan.candidate_sha256 -or @($journal.acl).Count -ne @($plan.targets).Count) {throw '安装恢复日志不匹配'}
         for ($i=0;$i -lt @($plan.targets).Count;$i++) {
             if ($journal.targets[$i] -ne $plan.targets[$i].source) {throw '恢复目标不匹配'}
-            if ((Hash-File $plan.targets[$i].source) -notin @($plan.targets[$i].sha256,$plan.candidate_sha256)) {throw '系统目标发生外部变化；拒绝覆盖并保留备份'}
+            if ((Hash-File $plan.targets[$i].source) -notin @($plan.targets[$i].sha256,$expectedHashes[$i])) {throw '系统目标发生外部变化；拒绝覆盖并保留备份'}
         }
     } else {throw '未知安装操作'}
     if (!$WubiTestRoot) {Enable-Privileges}
     for ($i=0;$i -lt @($plan.targets).Count;$i++) {
         $target=$plan.targets[$i]; $changed += $i
-        if ($WubiOperation -eq 'install') { Put-Target $target.source $candidate @($target.sha256) $journal.acl[$i] }
-        else { Put-Target $target.source $originals[$i] @($target.sha256,$plan.candidate_sha256) $journal.acl[$i] }
+        if ($WubiOperation -eq 'install') {
+            if ($i -lt $firstPhrase) { $payload=$candidate } else { $payload=$phraseBytes }
+            Put-Target $target.source $payload @($target.sha256) $journal.acl[$i]
+        }
+        else { Put-Target $target.source $originals[$i] @($target.sha256,$expectedHashes[$i]) $journal.acl[$i] }
         if ($WubiFaultAfter -eq $i+1) {throw '测试：在目标写入后模拟失败'}
     }
     $journal.phase=$(if ($WubiOperation -eq 'install') {'installed'} else {'restored'})
@@ -178,8 +203,8 @@ try {
     $failure=$_.Exception.Message; $rollback='未修改目标'
     if ($changed.Count -gt 0 -and $null -ne $journal -and $WubiOperation -eq 'install') {
         try {
-            foreach ($i in $changed) { if ((Hash-File $plan.targets[$i].source) -notin @($plan.targets[$i].sha256,$plan.candidate_sha256)) {throw '恢复遇到外部变化或部分写入，保留现场'} }
-            foreach ($i in $changed) { Put-Target $plan.targets[$i].source $originals[$i] @($plan.targets[$i].sha256,$plan.candidate_sha256) $journal.acl[$i] }
+            foreach ($i in $changed) { if ((Hash-File $plan.targets[$i].source) -notin @($plan.targets[$i].sha256,$expectedHashes[$i])) {throw '恢复遇到外部变化或部分写入，保留现场'} }
+            foreach ($i in $changed) { Put-Target $plan.targets[$i].source $originals[$i] @($plan.targets[$i].sha256,$expectedHashes[$i]) $journal.acl[$i] }
             $journal.phase='rolled_back'; Save-Json $journalPath $journal; $rollback='原件与权限已恢复'
         } catch { $rollback='恢复未完成：'+$_.Exception.Message }
     } elseif ($changed.Count -gt 0) { $rollback='恢复未完成；可重新执行还原，备份与日志保留' }

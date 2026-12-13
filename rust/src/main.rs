@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod gui;
 mod jobs;
 use anyhow::{Context, Result};
@@ -219,6 +219,20 @@ fn run() -> Result<()> {
             let store = Store::recover_snapshot(&PathBuf::from(&args[1]), &args[2])?;
             println!("tables={}", store.project.tables.len());
         }
+        Some("scheme-preview") => {
+            anyhow::ensure!(
+                args.len() == 2 || args.len() == 3 && args[2] == "--skip",
+                "scheme-preview <root> [--skip]"
+            );
+            let mut store = Store::open(&PathBuf::from(&args[1]))?;
+            let (path, _) = installation::prepare_scheme(
+                &mut store,
+                &installation::windows_targets(),
+                &installation::user_phrase_targets()?,
+                args.len() == 3,
+            )?;
+            println!("{path}");
+        }
         Some("install-preview") => {
             let mut store = Store::open(&PathBuf::from(
                 args.get(1)
@@ -288,7 +302,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

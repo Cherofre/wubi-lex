@@ -13,6 +13,7 @@ pub mod operations;
 pub mod personal;
 pub mod phrase;
 pub mod ranking;
+pub mod schemes;
 pub mod storage;
 pub mod system_install;
 mod transaction;

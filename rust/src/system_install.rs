@@ -48,7 +48,7 @@ fn script(
     let bytes = fs::read(&path)?;
     let plan: Plan = serde_json::from_slice(&bytes)?;
     ensure!(
-        plan.version == 1
+        plan.validate_layout().is_ok()
             && uuid::Uuid::parse_str(&plan.id).is_ok()
             && plan_path == format!("installation-sandbox/{}/plan.json", plan.id),
         "请选择有效安装计划"
@@ -63,9 +63,28 @@ fn script(
         "候选路径无效"
     );
     if !restore {
+        if plan.version == 2 {
+            ensure!(
+                plan.project_sha256 == Some(store.saved_checksum()?),
+                "方案已改变，请重新预览"
+            );
+            let rehearsal: serde_json::Value = serde_json::from_slice(
+                &fs::read(
+                    store.resolve(&format!("installation-sandbox/{}/rehearsal.json", plan.id))?,
+                )
+                .context("请先演练副本应用与回滚")?,
+            )?;
+            ensure!(
+                rehearsal["rollback_verified"] == true
+                    && rehearsal["simulated_failure"] == false
+                    && rehearsal["plan_sha256"] == hash(&bytes),
+                "请先对当前计划重新演练"
+            );
+        }
         let candidate = fs::read(store.resolve(&plan.candidate)?)?;
         ensure!(hash(&candidate) == plan.candidate_sha256, "候选已改变");
         let entries = lex::read(&candidate)?;
+        plan.phrase_bytes(store)?;
         ensure!(
             crate::installation::phrase_codes(&entries).is_empty(),
             "安装候选仍包含需要短语转换的编码，请重新生成计划"
@@ -216,6 +235,121 @@ mod tests {
             )
         });
         serde_json::from_slice(&result).unwrap()
+    }
+    #[test]
+    fn scheme_rejects_divergent_user_files_stale_plans_and_tampering() {
+        use crate::{
+            model::Table,
+            phrase::{self, Phrase},
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(tmp.path()).unwrap();
+        store.project.tables.push(Table {
+            format: "flypy".into(),
+            alias: "首选字词".into(),
+            relative_path: "work/a.txt".into(),
+            entries: vec![Entry::new("aa", "甲"), Entry::new("zz", "短语")],
+            ..Default::default()
+        });
+        store.project.assign_ids();
+        store.save().unwrap();
+        let main = [tmp.path().join("ChsWubi.lex")];
+        let users = [
+            tmp.path().join("ChsWubiEUDPv1.lex"),
+            tmp.path().join("ChsWubiEUDPv2.lex"),
+        ];
+        fs::write(&main[0], lex::write(&[Entry::new("bb", "原")]).unwrap()).unwrap();
+        let bytes = phrase::write(&[Phrase {
+            code: "zz".into(),
+            word: "旧".into(),
+            position: 1,
+        }])
+        .unwrap();
+        fs::write(&users[0], &bytes).unwrap();
+        fs::write(&users[1], phrase::write(&[]).unwrap()).unwrap();
+        assert!(installation::prepare_scheme(&mut store, &main, &users, true).is_err());
+        assert!(installation::prepare_scheme(&mut store, &main, &[], true).is_err());
+        fs::write(&users[1], &bytes).unwrap();
+        let (name, plan) = installation::prepare_scheme(&mut store, &main, &users, true).unwrap();
+        assert!(script(&store, &name, "report.json", false, true, 0).is_err());
+        installation::exercise(&mut store, &name).unwrap();
+        assert!(script(&store, &name, "report.json", false, true, 0).is_ok());
+        let path = store.resolve(&plan.phrases.unwrap().candidate).unwrap();
+        let valid = fs::read(&path).unwrap();
+        fs::write(&path, b"changed").unwrap();
+        assert!(script(&store, &name, "report.json", false, true, 0).is_err());
+        fs::write(&path, valid).unwrap();
+        store.project.tables[0].entries[0].word = "乙".into();
+        store.save().unwrap();
+        assert!(script(&store, &name, "report.json", false, true, 0).is_err());
+        assert_eq!(fs::read(&users[1]).unwrap(), bytes);
+    }
+    #[test]
+    fn scheme_installs_each_format_and_rolls_back_all_four_targets() {
+        use crate::{
+            model::Table,
+            phrase::{self, Phrase},
+        };
+        for fault in [0, 3, 4] {
+            let root = tempfile::tempdir().unwrap();
+            let mut store = Store::open(root.path()).unwrap();
+            let dir = store.root.join("test-system");
+            fs::create_dir(&dir).unwrap();
+            let paths = [
+                dir.join("ChsWubi.lex"),
+                dir.join("ChsWubiNew.lex"),
+                dir.join("ChsWubiEUDPv1.lex"),
+                dir.join("ChsWubiEUDPv2.lex"),
+            ];
+            let main = lex::write(&[Entry::new("aa", "原件")]).unwrap();
+            let old = phrase::write(&[Phrase {
+                code: "zz".into(),
+                word: "旧词".into(),
+                position: 1,
+            }])
+            .unwrap();
+            let originals = [&main, &main, &old, &old];
+            for (p, bytes) in paths.iter().zip(originals) {
+                fs::write(p, bytes).unwrap();
+            }
+            store.project.tables.push(Table {
+                relative_path: "work/a.txt".into(),
+                format: "flypy".into(),
+                alias: "首选字词".into(),
+                entries: vec![Entry::new("aa", "首选"), Entry::new("zz", "新词")],
+                ..Default::default()
+            });
+            store.project.assign_ids();
+            store.save().unwrap();
+            let (plan, data) =
+                installation::prepare_scheme(&mut store, &paths[..2], &paths[2..], false).unwrap();
+            assert_eq!(data.records, 1);
+            assert_eq!(data.phrases.as_ref().unwrap().records, 2);
+            installation::exercise(&mut store, &plan).unwrap();
+            let report = exercise(&store, &plan, false, fault);
+            assert_eq!(report["success"], fault == 0, "{report}");
+            if fault == 0 {
+                for path in &paths[..2] {
+                    assert_eq!(lex::read(&fs::read(path).unwrap()).unwrap()[0].word, "首选");
+                }
+                for path in &paths[2..] {
+                    let rows = phrase::read(&fs::read(path).unwrap()).unwrap().rows;
+                    assert_eq!(rows[0].word, "新词");
+                    assert_eq!(rows[1].word, "旧词");
+                }
+                fs::remove_file(
+                    store
+                        .resolve(&data.phrases.as_ref().unwrap().candidate)
+                        .unwrap(),
+                )
+                .unwrap();
+                let restore = exercise(&store, &plan, true, 0);
+                assert_eq!(restore["success"], true, "{restore}");
+            }
+            for (p, bytes) in paths.iter().zip(originals) {
+                assert_eq!(&fs::read(p).unwrap(), bytes);
+            }
+        }
     }
     #[test]
     fn production_helper_install_restore_failure_and_conflict_on_temporary_targets() {

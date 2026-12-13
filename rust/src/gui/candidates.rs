@@ -10,11 +10,49 @@ pub(super) struct Pane {
     query: String,
     code: String,
     group: Option<Index>,
+    positions: Option<HashMap<u64, Position>>,
+    pub(super) position_error: String,
     error: String,
     rank: usize,
     edited_only: bool,
     macros: Option<Vec<(usize, usize)>>,
     direct_counts: [usize; 2],
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Position {
+    pub local: Option<(usize, usize)>,
+    pub exact: Option<(usize, usize)>,
+    pub weight: Option<u16>,
+    pub pinned: bool,
+}
+
+/// Full-table positions stay stable while a view is filtered or sorted. ID 0
+/// belongs to generated short codes and must never claim a source row.
+fn positions(p: &Project) -> Result<HashMap<u64, Position>> {
+    let mut ranks =
+        HashMap::<u64, Position>::with_capacity(p.tables.iter().map(|t| t.entries.len()).sum());
+    for t in &p.tables {
+        for group in operations::candidate_groups(t)? {
+            for (idx, &row) in group.iter().enumerate() {
+                ranks.entry(t.entries[row].id).or_default().local = Some((idx + 1, group.len()));
+            }
+        }
+    }
+    let output = ranking::build(p, None)?;
+    for group in output.entries.chunk_by(|a, b| a.code == b.code) {
+        let pinned = p.rankings.get(&group[0].code).and_then(|r| r.pin.as_ref());
+        for (idx, e) in group.iter().enumerate() {
+            if e.id == 0 {
+                continue;
+            }
+            if let Some(pos) = ranks.get_mut(&e.id) {
+                pos.exact = Some((idx + 1, group.len()));
+                pos.weight = e.weight;
+                pos.pinned = idx == 0 && pinned == Some(&e.word);
+            }
+        }
+    }
+    Ok(ranks)
 }
 struct Index {
     rows: Vec<Entry>,
@@ -59,7 +97,24 @@ impl Index {
     }
 }
 impl Pane {
+    pub(super) fn prepare_positions(&mut self, p: &Project) {
+        if self.positions.is_none() && self.position_error.is_empty() {
+            match positions(p) {
+                Ok(ranks) => self.positions = Some(ranks),
+                Err(e) => self.position_error = e.to_string(),
+            }
+        }
+    }
+    pub(super) fn position(&self, id: u64) -> Position {
+        self.positions
+            .as_ref()
+            .and_then(|m| m.get(&id))
+            .copied()
+            .unwrap_or_default()
+    }
     pub(super) fn invalidate(&mut self) {
+        self.positions = None;
+        self.position_error.clear();
         self.group = None;
         self.macros = None;
         self.error.clear();
@@ -86,7 +141,12 @@ impl App {
         };
         edit.apply_forward(p)?;
         self.history.record(edit);
+        self.candidates.positions = None;
+        self.candidates.position_error.clear();
         self.dirty = true;
+        if matches!(self.sort_column, 8 | 11) {
+            self.sort_rows();
+        }
         self.message = format!("已更新 {code} 的跨表排序，保存方案后保留");
         Ok(())
     }
@@ -383,7 +443,7 @@ impl App {
         self.clear_query();
         self.code = code;
         self.exact = true;
-        self.refresh();
+        self.filter_rows();
         self.request(Action::Edit(id), ctx);
     }
     pub(super) fn update_suggestions(&mut self) {

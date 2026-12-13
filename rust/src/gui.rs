@@ -265,6 +265,7 @@ impl App {
             s.visuals.window_corner_radius = egui::CornerRadius::same(8);
             s.spacing.button_padding = egui::vec2(11., 5.);
             s.visuals.panel_fill = SIDEBAR;
+            s.visuals.hyperlink_color = ACCENT;
             s.visuals.faint_bg_color = Color32::from_rgb(244, 248, 248);
             s.visuals.widgets.hovered.bg_fill = Color32::from_rgb(230, 239, 238);
             s.visuals.selection.bg_fill = Color32::from_rgb(205, 230, 226);
@@ -277,6 +278,10 @@ impl App {
                 .insert(egui::TextStyle::Button, egui::FontId::proportional(16.));
         });
         let mut app = Self::load(root, resources, capture);
+        if let Some(prefix) = std::env::args().skip_while(|s| s != "--code").nth(1) {
+            app.code = prefix;
+            app.filter_rows();
+        }
         if app.capture.is_some() && std::env::args_os().any(|s| s == "--presets") {
             app.add_scheme();
         }
@@ -417,6 +422,9 @@ impl App {
     fn refresh(&mut self) {
         self.library.update_label(self.store.as_ref());
         self.candidates.invalidate();
+        self.filter_rows();
+    }
+    fn filter_rows(&mut self) {
         self.rows.clear();
         let Some(s) = &self.store else {
             return;
@@ -501,6 +509,9 @@ impl App {
             return;
         };
         let column = self.sort_column;
+        if matches!(column, 8 | 10 | 11) {
+            self.candidates.prepare_positions(&store.project);
+        }
         let descending = self.sort_descending;
         self.rows.sort_by(|&(at, ae), &(bt, be)| {
             let a = &store.project.tables[at];
@@ -514,7 +525,21 @@ impl App {
                 5 => (ea.deleted, ea.fixed).cmp(&(eb.deleted, eb.fixed)),
                 6 => a.category.cmp(&b.category),
                 7 => ea.source_line.cmp(&eb.source_line),
-                8 => ea.weight.cmp(&eb.weight),
+                8 => self
+                    .candidates
+                    .position(ea.id)
+                    .weight
+                    .cmp(&self.candidates.position(eb.id).weight),
+                10 => self
+                    .candidates
+                    .position(ea.id)
+                    .local
+                    .cmp(&self.candidates.position(eb.id).local),
+                11 => self
+                    .candidates
+                    .position(ea.id)
+                    .exact
+                    .cmp(&self.candidates.position(eb.id).exact),
                 9 => (if ea.source_path.is_empty() {
                     &a.source_path
                 } else {
@@ -540,7 +565,7 @@ impl App {
             self.sort_column = column;
             self.sort_descending = false;
         }
-        self.refresh();
+        self.filter_rows();
     }
     fn select(&mut self, id: u64) {
         self.selected = Some(id);
@@ -667,7 +692,7 @@ impl App {
                     }
                     self.selected_table = i;
                     self.query_due = None;
-                    self.refresh();
+                    self.filter_rows();
                 }
                 Action::Import(paths) => self.start_job(Job::Import(paths, self.gbk), ctx),
                 Action::Directory(p) => self.start_job(Job::Directory(p), ctx),
@@ -2230,7 +2255,7 @@ impl App {
     }
     fn reset_query_filters(&mut self) {
         self.clear_query();
-        self.refresh();
+        self.filter_rows();
     }
     fn clear_query(&mut self) {
         self.code.clear();
@@ -2339,7 +2364,7 @@ impl App {
                 && (code_edit.has_focus() || word_edit.has_focus())
             {
                 self.query_due = None;
-                self.refresh();
+                self.filter_rows();
             }
             if ui
                 .button("查询")
@@ -2347,7 +2372,7 @@ impl App {
                 .clicked()
             {
                 self.query_due = None;
-                self.refresh();
+                self.filter_rows();
             }
             if ui
                 .checkbox(&mut self.exact, "精确匹配")
@@ -2356,7 +2381,7 @@ impl App {
             {
                 self.fuzzy = false;
                 self.query_due = None;
-                self.refresh();
+                self.filter_rows();
             }
             let before = (
                 self.fuzzy,
@@ -2444,7 +2469,7 @@ impl App {
                 )
             {
                 self.query_due = None;
-                self.refresh();
+                self.filter_rows();
             }
             if (!self.code.is_empty() || !self.word.is_empty()) && ui.button("清空").clicked() {
                 self.reset_query_filters();
@@ -3045,6 +3070,14 @@ impl App {
                 ui.add_space(4.);
                 let scroll_to = self.result_shortcut(ctx);
                 self.query_tools(ui, ctx);
+                if let Some(store)=&self.store{
+                    self.candidates.prepare_positions(&store.project);
+                    if !self.candidates.position_error.is_empty(){
+                        warn_note(ui,&format!("暂时无法计算词序：{}",self.candidates.position_error));
+                    }else if !self.code.trim().is_empty() && store.project.tables.iter().enumerate().any(|(i,t)|self.selected_table.is_none_or(|j|j==i)&&t.format=="flypy"){
+                        weak_note(ui,"小鹤表内词序按前三码分组，同码名次只比较完整编码。点击数字可调序，合并权重不代表使用次数。");
+                    }
+                }
                 ui.separator();
                 if self.rows.is_empty() {
                     ui.add_space(12.);
@@ -3156,6 +3189,7 @@ impl App {
             egui::Sense::focusable_noninteractive(),
         );
         let mut action = None;
+        let mut rank_code = None;
         let mut sort = None;
         egui::ScrollArea::horizontal()
             .id_salt("result_grid_horizontal")
@@ -3165,15 +3199,13 @@ impl App {
             })
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.set_min_width(if self.show_sources { 880. } else { 555. });
+                ui.set_min_width(if self.show_sources { 990. } else { 743. });
                 ui.spacing_mut().item_spacing.x = 8.;
                 ui.style_mut().interaction.selectable_labels = false;
                 ui.visuals_mut().selection.bg_fill = Color32::from_rgb(221, 238, 235);
                 ui.visuals_mut().selection.stroke.color = Color32::from_rgb(22, 69, 66);
-                let word_width = (ui.available_width()
-                    * if self.show_sources { 0.22 } else { 0.36 })
-                .clamp(126., 420.);
                 let ui_width = ui.available_width();
+                let word_width=if self.show_sources{(ui_width-901.).clamp(135.,310.)}else{(ui_width-660.).clamp(112.,382.)};
                 let mut table = TableBuilder::new(ui)
                     .id_salt((
                         "result_grid",
@@ -3195,20 +3227,22 @@ impl App {
                         Column::initial(if self.show_sources {
                             105.
                         } else {
-                            (ui_width * 0.19).max(95.)
+                            (ui_width * 0.14).max(90.)
                         })
                         .at_least(55.)
                         .clip(true),
                     )
-                    .column(Column::exact(62.));
+                    .column(Column::exact(88.))
+                    .column(Column::exact(92.))
+                    .column(Column::exact(56.));
                 table = if self.show_sources {
                     table
                         .column(Column::initial(124.).at_least(52.).clip(true))
                         .column(Column::exact(55.))
-                        .column(Column::exact(62.))
+                        .column(Column::exact(88.))
                         .column(Column::remainder().at_least(100.).clip(true))
                 } else {
-                    table.column(Column::remainder().at_least(65.).clip(true))
+                    table.column(Column::remainder().at_least(84.).clip(true))
                 };
                 if let Some(row) = scroll_to {
                     table = table.scroll_to_row(row, None);
@@ -3218,31 +3252,22 @@ impl App {
                         header.col(|ui| {
                             ui.label("");
                         });
-                        for (column, label) in [
-                            "序号",
-                            "编码",
-                            "词条",
-                            "表名",
-                            "标记",
-                            "分类",
-                            "原行",
-                            "权重",
-                            "来源文件",
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        {
-                            let column = column + 1;
+                        for (column,label) in [
+                            (1,"序号"),(2,"编码"),(3,"词条"),(4,"表名"),(10,"表内词序"),(11,"同码名次"),
+                            (5,"标记"),(6,"分类"),(7,"原行"),(8,"合并权重"),(9,"来源文件"),
+                        ]{
                             if !self.show_sources && matches!(column, 6 | 7 | 9) {
                                 continue;
                             }
                             header.col(|ui| {
                                 let sorted =
                                     (self.sort_column == column).then_some(self.sort_descending);
-                                let tooltip = if column == 1 {
-                                    "按当前码表顺序显示；原表行号见「原行」"
-                                } else {
-                                    "点击切换显示排序"
+                                let tooltip=match column{
+                                    1=>"按当前码表顺序显示；原表行号见「原行」",
+                                    10=>"当前分表的名次 / 组内总数。小鹤按前三码分组，微软词库按完整编码和权重排序。点击数字调整表内顺序。",
+                                    11=>"整套方案合并后，完整编码相同的候选名次 / 总数。包含手动排序和固顶。点击名次打开候选排序。",
+                                    8=>"整套方案合并为 lex 时计算的权重，非使用次数。分入用户短语的词按短语位置输出。",
+                                    _=>"点击切换显示排序",
                                 };
                                 if header_cell(ui, label, sorted, tooltip).clicked() {
                                     sort = Some(column);
@@ -3306,8 +3331,29 @@ impl App {
                                 )
                                 .on_hover_text(&t.alias);
                             });
+                            let pos=self.candidates.position(e.id);
+                            row.col(|ui|{
+                                if let Some((rank,total))=pos.local{
+                                    let key=if t.format=="flypy"{flypy::candidate_key(&e.code)}else{e.code.clone()};
+                                    if ui.link(format!("{rank} / {total}")).on_hover_text(format!("本表 {key} 组中第 {rank} 位，点击调整表内词序")).clicked(){
+                                        toggled=true;
+                                        action=Some(Action::Edit(e.id));
+                                    }
+                                }else{ui.label("—");}
+                            });
+                            row.col(|ui|{
+                                if let Some((rank,total))=pos.exact{
+                                    let text=if total==1{"唯一".to_owned()}else{format!("{rank} / {total}")};
+                                    if ui.add_enabled(self.draft==self.original,egui::Link::new(RichText::new(text).color(if total==1{MUTED}else{ACCENT}))).on_hover_text(format!("完整编码 {}，整套方案第 {rank} 位，共 {total} 个候选。点击查看排序。",e.code)).on_disabled_hover_text("请先处理编辑草稿").clicked(){
+                                        toggled=true;
+                                        rank_code=Some(e.code.clone());
+                                    }
+                                }else{
+                                    ui.small(if e.deleted || !self.candidates.position_error.is_empty(){"—"}else if wubilex_rust::direct::is_macro(&e.word){"直通"}else if !wubilex_rust::lex::valid_code(&e.code){"不导出"}else{"已去重"});
+                                }
+                            });
                             row.col(|ui| {
-                                ui.label(match (e.fixed, e.deleted) {
+                                ui.label(match (e.fixed || pos.pinned, e.deleted) {
                                     (true, true) => "固 删",
                                     (true, false) => "固",
                                     (false, true) => "删",
@@ -3336,10 +3382,7 @@ impl App {
                                 ui.with_layout(
                                     egui::Layout::left_to_right(egui::Align::Center),
                                     |ui| {
-                                        ui.label(
-                                            e.weight
-                                                .map_or_else(|| "自动".into(), |w| w.to_string()),
-                                        );
+                                        ui.label(pos.weight.map_or_else(||"—".into(),|w|w.to_string())).on_hover_text(format!("原表权重：{}。这里显示合并 lex 权重，短语库使用候选位置。",e.weight.map_or_else(||"自动".into(),|w|w.to_string())));
                                     },
                                 );
                             });
@@ -3389,6 +3432,10 @@ impl App {
                         });
                     });
             });
+        if let Some(code) = rank_code {
+            self.candidates.focus(&code);
+            self.tab = 4;
+        }
         if let Some(column) = sort {
             self.sort_by_column(column);
         }
@@ -3597,7 +3644,7 @@ impl eframe::App for App {
         }
         if self.query_due.is_some_and(|t| Instant::now() >= t) {
             self.query_due = None;
-            self.refresh();
+            self.filter_rows();
         }
         if !self.workspace_dialog_open() && !egui::Popup::is_any_open(ctx) && self.worker.is_none()
         {
@@ -3868,6 +3915,148 @@ mod tests {
         );
     }
 
+    #[test]
+    fn editor_ranks_survive_filter_and_follow_merged_pin_and_undo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        let p = &mut a.store.as_mut().unwrap().project;
+        p.tables[0].entries = vec![
+            Entry::new("ubu", "是不是"),
+            Entry::new("ubua", "傻不傻"),
+            Entry::new("ubuu", "数不胜数"),
+            Entry::new("ubux", "实报实销"),
+        ];
+        p.tables[0].entries[1].deleted = true;
+        p.tables.push(Table {
+            format: "flypy".into(),
+            alias: "次选字词".into(),
+            entries: vec![Entry::new("ubuu", "次选"), Entry::new("ubu", "是不是")],
+            ..Default::default()
+        });
+        p.assign_ids();
+        let size = egui::vec2(1080., 680.);
+        a.code = "ubu".into();
+        a.refresh();
+        let text = run_ui(&mut a, size);
+        for value in [
+            "表内词序",
+            "同码名次",
+            "合并权重",
+            "2 / 3",
+            "已去重",
+            "唯一",
+        ] {
+            assert!(text.iter().any(|s| s == value), "缺少 {value}");
+        }
+        assert_eq!(a.candidates.position(2).local, None);
+        assert_eq!(a.candidates.position(3).exact, Some((1, 2)));
+        assert_eq!(a.candidates.position(3).weight, Some(0));
+        assert_eq!(a.candidates.position(4).weight, Some(1));
+        a.word = "数".into();
+        a.filter_rows();
+        assert_eq!(a.rows.len(), 1);
+        assert_eq!(a.candidates.position(3).local, Some((2, 3)));
+        a.change_rule(
+            "ubuu".into(),
+            Some(wubilex_rust::ranking::Rule {
+                pin: Some("次选".into()),
+                ..Default::default()
+            }),
+        )
+        .unwrap();
+        run_ui(&mut a, size);
+        assert!(a.candidates.position(5).pinned);
+        assert_eq!(a.candidates.position(3).exact, Some((2, 2)));
+        assert_eq!(a.candidates.position(3).weight, Some(1));
+        a.undo(false);
+        run_ui(&mut a, size);
+        assert_eq!(a.candidates.position(3).exact, Some((1, 2)));
+        a.select(3);
+        a.set_priority(0).unwrap();
+        run_ui(&mut a, size);
+        assert_eq!(a.candidates.position(3).local, Some((1, 3)));
+        assert_eq!(a.candidates.position(3).exact, Some((1, 2)));
+    }
+    #[test]
+    fn clicking_rank_opens_the_correct_editor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        let ctx = egui::Context::default();
+        let frame = |app: &mut App, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1080., 680.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.tables_ui(ctx),
+            )
+        };
+        for label in ["1 / 1", "唯一"] {
+            frame(&mut a, vec![]);
+            let out = frame(&mut a, vec![]);
+            let pos = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        Some(t.pos + t.galley.rect.center().to_vec2())
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            frame(&mut a, vec![egui::Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame(
+                    &mut a,
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+            if label == "唯一" {
+                assert_eq!(a.tab, 4);
+            } else {
+                assert_eq!(a.selected, Some(1));
+                assert!(a.editor_open);
+                a.editor_open = false;
+            }
+            assert!(!a.dirty);
+        }
+    }
+
+    #[test]
+    fn lex_positions_match_editor_priority_including_automatic_and_equal_weights() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        let p = &mut a.store.as_mut().unwrap().project;
+        let t = &mut p.tables[0];
+        t.format = "lex".into();
+        t.entries = vec![
+            Entry::new("aa", "甲"),
+            Entry::new("aa", "乙"),
+            Entry::new("aa", "丙"),
+            Entry::new("aa", "丁"),
+        ];
+        t.entries[0].weight = Some(5);
+        t.entries[2].weight = Some(1);
+        t.entries[3].weight = Some(1);
+        p.assign_ids();
+        a.refresh();
+        a.sort_by_column(10);
+        assert_eq!(a.rows, vec![(0, 2), (0, 3), (0, 0), (0, 1)]);
+        assert_eq!(a.candidates.position(2).weight, Some(6));
+        a.sort_by_column(11);
+        assert_eq!(a.rows, vec![(0, 0), (0, 1), (0, 2), (0, 3)]);
+        a.sort_by_column(8);
+        assert_eq!(a.rows, vec![(0, 2), (0, 3), (0, 0), (0, 1)]);
+    }
     #[test]
     fn compact_filter_reset_preserves_draft_selection_order_and_project() {
         let temp = tempfile::tempdir().unwrap();

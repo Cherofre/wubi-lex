@@ -38,7 +38,7 @@ pub fn candidate_indices(table: &Table, id: u64) -> Result<Vec<usize>> {
         .ok_or_else(|| anyhow::anyhow!("词条不存在"))?;
     ensure!(!entry.deleted, "请先恢复删除标记，再调整候选");
     let key = flypy::candidate_key(&entry.code);
-    let mut indices: Vec<_> = table
+    let indices: Vec<_> = table
         .entries
         .iter()
         .enumerate()
@@ -52,6 +52,26 @@ pub fn candidate_indices(table: &Table, id: u64) -> Result<Vec<usize>> {
         })
         .map(|(i, _)| i)
         .collect();
+    order_indices(table, indices)
+}
+
+/// Compute every local group in one pass instead of scanning the table per row.
+pub fn candidate_groups(table: &Table) -> Result<Vec<Vec<usize>>> {
+    let mut groups = std::collections::HashMap::<String, Vec<usize>>::new();
+    for (i, e) in table.entries.iter().enumerate().filter(|(_, e)| !e.deleted) {
+        let key = if table.format == "lex" {
+            e.code.clone()
+        } else {
+            flypy::candidate_key(&e.code)
+        };
+        groups.entry(key).or_default().push(i);
+    }
+    groups
+        .into_values()
+        .map(|group| order_indices(table, group))
+        .collect()
+}
+fn order_indices(table: &Table, mut indices: Vec<usize>) -> Result<Vec<usize>> {
     if table.format == "lex" {
         // The original editor ranks smaller weights first; ties retain physical order.
         // None follows the same preceding-weight rule as lex::write, without mutating data.

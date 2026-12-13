@@ -2,15 +2,15 @@
 
 ## Current Snapshot
 - Last Updated: 2026-12-13
-- Phase: Rust 统一码表编辑器、WubiLex 方案导入和归档恢复
+- Phase: Rust 编辑表格显示小鹤表内词序、跨表同码名次与合并权重
 - Superpowers Phase: verification
 - Branch: codex/xhyx-manager
 - Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
-- Current Focus: 方案与分表在左侧分区纵向浏览。主表格可直接查整套或单表，默认显示常用列。单独导入 WubiLex 本机和公共方案，归档保留原目录。
+- Current Focus: 词序与完整编码名次直接可见，点击数字分别进入表内调序和整套候选排序。筛选不改变组内名次。
 - Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 已保留当前小鹤方案和旧安装日志。仅添加独立的本机词库工作副本，未变更系统安装、未打包或推送。待实机持续验收长列表、显示缩放和实际候选。
-- Latest Review: 2026-12-13 20:16 +08:00，wubi-lex 中使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（103 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过、2 项跳过）。调试程序 rust/target/debug/WubiLex-编辑版.exe SHA256 40696864D226564F3411893B2BE19F5A68D429963E1553BCB1B607B85292278B。6 个本机来源独立导入并重开，原始字节与基准校验通过。tools.fetch_original_resources 缓存 36 份预设，逐项核对清单哈希，抽取微软五笔86单字压缩档在临时目录导入重开 11080 条。确认编辑器和预设原生截图、4 项旧安装备份与系统文件。自动测试覆盖 17 套方案筛选、整套搜索、添加到用户分表、预设导入按钮、归档与恢复。未验证用户手动操作和长时间窗口闪白。
+- Current Task: 核对词序显示和快捷入口，项目与系统文件未改动，未打包或推送。用户屏幕上的实际微软五笔候选顺序待验。
+- Latest Review: 2026-12-13 20:45 +08:00，wubi-lex 中使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（106 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过、2 项跳过）。调试程序 rust/target/debug/WubiLex-词序版.exe SHA256 D70DE4E59C0625F7812655203E71CC08C529B9DE95BB04CBF4E268B0B8864E78。通过 --code 和原生截图核对 11 条前缀匹配。测试覆盖两列点击、按权重排序、跨表固顶、撤销、删除、去重与筛选。已核对工作项目与系统词库哈希。
 
 ## Resume Here
 - 方案入口在 rust/src/gui/schemes.rs 与 schemes.rs。v2 安装计划见 installation.rs、system_install.rs 和 system_install.ps1。必须保留当前工作目录、安装原件与日志。请勿对存有开发版工作副本的 target 目录运行 cargo clean。

@@ -130,9 +130,16 @@ pub struct Report {
 impl Report {
     pub fn summary(&self) -> String {
         format!(
-            "置顶 {} · 普通 {} · 排除 {} · 删除标记 {} · exports/irime/",
+            "置顶 {} · 普通 {} · 排除 {} · 删除标记 {}",
             self.top, self.user, self.excluded, self.deleted
         )
+    }
+}
+pub fn folder(full: bool) -> &'static str {
+    if full {
+        "exports/irime-full"
+    } else {
+        "exports/irime"
     }
 }
 pub fn export(store: &mut Store, full: bool) -> Result<Report> {
@@ -188,12 +195,13 @@ pub fn export(store: &mut Store, full: bool) -> Result<Report> {
         report.top + report.user > 0 || report.deleted > 0,
         "未找到可导出的手机词条"
     );
+    let dir = folder(full);
     store.export_batch(
         vec![
-            ("exports/irime/flypy_top.txt".into(), top.into_bytes()),
-            ("exports/irime/flypy_user.txt".into(), user.into_bytes()),
+            (format!("{dir}/flypy_top.txt"), top.into_bytes()),
+            (format!("{dir}/flypy_user.txt"), user.into_bytes()),
             (
-                "exports/irime/report.json".into(),
+                format!("{dir}/report.json"),
                 serde_json::to_vec_pretty(&report)?,
             ),
         ],

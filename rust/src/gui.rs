@@ -38,7 +38,14 @@ enum Action {
     Close,
     Restore(String),
 }
+struct Notice {
+    title: &'static str,
+    body: String,
+    location: Option<PathBuf>,
+    failure: bool,
+}
 struct App {
+    notice: Option<Notice>,
     library: schemes::Pane,
     sync: sync::Pane,
     candidates: candidates::Pane,
@@ -282,6 +289,9 @@ impl App {
             app.code = prefix;
             app.filter_rows();
         }
+        if std::env::args_os().any(|s| s == "--sync") {
+            app.tab = 6;
+        }
         if app.capture.is_some() && std::env::args_os().any(|s| s == "--presets") {
             app.add_scheme();
         }
@@ -313,6 +323,7 @@ impl App {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let mut app = Self {
+            notice: None,
             library: schemes::Pane {
                 home: root.clone(),
                 ..Default::default()
@@ -814,6 +825,9 @@ impl App {
         if self.worker.is_some() {
             return;
         }
+        if matches!(job, Job::SystemInstall(..)) {
+            self.message.clear();
+        }
         self.copy_job = matches!(job, Job::Copy(_));
         self.error.clear();
         self.worker = Some(jobs::start(
@@ -838,7 +852,7 @@ impl App {
             .as_ref()
             .and_then(|w| w.receiver.try_recv().ok());
         if let Some(done) = finished {
-            self.worker = None;
+            let system_operation = self.worker.take().and_then(|w| w.system_operation);
             self.store = done.store;
             self.sync.reset(None);
             match done.result {
@@ -912,6 +926,34 @@ impl App {
                     }
                     self.split = Some(dialog);
                 }
+                Ok(Outcome::Installed(receipt)) => {
+                    let title = if receipt.restored {
+                        "微软五笔词库已还原"
+                    } else {
+                        "微软五笔安装成功"
+                    };
+                    let body = format!(
+                        "已写入并校验 {} 个文件，文件权限已恢复。\n\n请先保存其他程序的工作，再注销 Windows 并重新登录，让输入法重新加载词库。",
+                        receipt.targets
+                    );
+                    self.message = title.into();
+                    self.install_open = false;
+                    self.notice = Some(Notice {
+                        title,
+                        body,
+                        location: Some(self.root.join(receipt.report)),
+                        failure: false,
+                    });
+                }
+                Ok(Outcome::Shared(title, body, relative)) => {
+                    self.message = title.into();
+                    self.notice = Some(Notice {
+                        title,
+                        body,
+                        location: Some(self.root.join(relative)),
+                        failure: false,
+                    });
+                }
                 Ok(Outcome::Exported(message)) => {
                     self.split = None;
                     self.message = message;
@@ -936,10 +978,31 @@ impl App {
                     self.install_plan = Some((path, *plan));
                     self.install_open = true;
                 }
-                Err(e) => self.error = format!("{e:#}"),
+                Err(e) => {
+                    self.error = format!("{e:#}");
+                    if let Some(restore) = system_operation {
+                        let title = if restore {
+                            "未能确认还原成功"
+                        } else {
+                            "未能确认安装成功"
+                        };
+                        self.message.clear();
+                        self.notice = Some(Notice {
+                            title,
+                            body: self.error.clone(),
+                            location: None,
+                            failure: true,
+                        });
+                    }
+                }
             }
             self.refresh();
-            if self.close_after_job {
+            if system_operation.is_some() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Informational,
+                ));
+            }
+            if self.close_after_job && self.notice.is_none() {
                 self.close_after_job = false;
                 self.request(Action::Close, ctx);
             }
@@ -3105,8 +3168,75 @@ impl App {
                 self.result_grid(ui, ctx, scroll_to);
             });
     }
+    fn show_notice(&mut self, ctx: &egui::Context) {
+        let Some(n) = &self.notice else {
+            return;
+        };
+        let mut dismiss = false;
+        egui::Modal::new(egui::Id::new("operation_result")).show(ctx, |ui| {
+            ui.set_width(465.);
+            ui.add_space(6.);
+            ui.label(
+                RichText::new(n.title)
+                    .size(21.)
+                    .strong()
+                    .color(if n.failure {
+                        Color32::from_rgb(160, 42, 35)
+                    } else {
+                        ACCENT
+                    }),
+            );
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(230.)
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(&n.body).wrap());
+                });
+            if let Some(path) = &n.location {
+                ui.add_space(5.);
+                let raw = path.to_string_lossy();
+                let display = raw.trim_start_matches(r"\\?\");
+                ui.add(egui::Label::new(RichText::new(display).small().color(MUTED)).wrap());
+                ui.horizontal(|ui| {
+                    #[cfg(windows)]
+                    if ui.button("打开所在文件夹").clicked() {
+                        let dir = if path.is_dir() {
+                            path.as_path()
+                        } else {
+                            path.parent().unwrap_or(&self.root)
+                        };
+                        let explorer = PathBuf::from(
+                            std::env::var_os("WINDIR").unwrap_or_else(|| "C:/Windows".into()),
+                        )
+                        .join("explorer.exe");
+                        if let Err(e) = std::process::Command::new(explorer)
+                            .arg(dir.to_string_lossy().trim_start_matches(r"\\?\"))
+                            .spawn()
+                        {
+                            self.error = e.to_string();
+                        }
+                    }
+                    if ui.button("复制路径").clicked() {
+                        ctx.copy_text(display.to_owned());
+                    }
+                });
+            }
+            ui.add_space(6.);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                dismiss = primary_button(ui, true, "知道了").clicked();
+            });
+        });
+        if dismiss {
+            self.notice = None;
+            if self.close_after_job {
+                self.close_after_job = false;
+                self.request(Action::Close, ctx);
+            }
+        }
+    }
     fn workspace_dialog_open(&self) -> bool {
-        self.library.dialog.is_some()
+        self.notice.is_some()
+            || self.library.dialog.is_some()
             || self.library.detach.is_some()
             || self.pending.is_some()
             || self.close_confirm
@@ -3720,6 +3850,7 @@ impl eframe::App for App {
         self.extra_dialogs(ctx);
         self.split_dialog(ctx);
         self.scheme_dialogs(ctx);
+        self.show_notice(ctx);
     }
 }
 pub fn launch(
@@ -3779,6 +3910,53 @@ mod tests {
         a.store.as_mut().unwrap().project.tables.push(table);
         a.refresh();
         a
+    }
+    #[test]
+    fn install_notice_persists_and_distinguishes_failed_verification() {
+        for success in [true, false] {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut a = app(tmp.path().into());
+            let ctx = egui::Context::default();
+            let (tx, receiver) = std::sync::mpsc::channel();
+            a.worker = Some(Worker {
+                receiver,
+                cancel: Default::default(),
+                progress: Default::default(),
+                system_operation: Some(false),
+            });
+            a.close_after_job = true;
+            let result = if success {
+                Ok(Outcome::Installed(wubilex_rust::system_install::Receipt {
+                    restored: false,
+                    targets: 4,
+                    report: "installation-sandbox/fixture/report.json".into(),
+                }))
+            } else {
+                Err(anyhow::anyhow!("未通过校验"))
+            };
+            tx.send(jobs::Finished {
+                store: a.store.take(),
+                result,
+            })
+            .unwrap();
+            for _ in 0..2 {
+                let _ = ctx.run(Default::default(), |ctx| {
+                    a.poll_job(ctx);
+                    a.show_notice(ctx);
+                });
+            }
+            assert!(a.close_after_job && a.workspace_dialog_open());
+            let notice = a.notice.unwrap();
+            assert_eq!(notice.failure, !success);
+            assert_eq!(notice.location.is_some(), success);
+            if success {
+                assert_eq!(notice.title, "微软五笔安装成功");
+                assert!(notice.body.contains("校验 4 个文件") && notice.body.contains("注销"));
+            } else {
+                assert_eq!(notice.title, "未能确认安装成功");
+                assert!(notice.body.contains("未通过校验"));
+            }
+        }
     }
     #[test]
     fn library_filters_many_presets_and_searches_across_members() {

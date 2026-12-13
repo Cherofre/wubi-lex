@@ -222,6 +222,35 @@ struct File {
     changes: Profile,
     checksum: String,
 }
+/// First transfer to another computer. Preserve all tables, order, tombstones
+/// and personal choices, but never include machine-local paths or system files.
+pub fn export_scheme(store: &mut Store) -> Result<String> {
+    store.saved_checksum()?;
+    let mut snapshot = store.project.clone();
+    ensure!(!snapshot.tables.is_empty(), "当前方案没有分表");
+    snapshot.root.clear();
+    snapshot.source_root.clear();
+    for (i, table) in snapshot.tables.iter_mut().enumerate() {
+        table.source_path.clear();
+        table.relative_path = format!(
+            "work/{}.{}",
+            i + 1,
+            if table.format == "flypy" {
+                "txt"
+            } else {
+                "lex"
+            }
+        );
+        for entry in &mut table.entries {
+            entry.source_path.clear();
+        }
+    }
+    let bytes = serde_json::to_vec(&snapshot)?;
+    let path = format!("exports/sync/scheme-{}.json", &hash(&bytes)[..16]);
+    store.export(&path, &bytes)?;
+    Ok(path)
+}
+
 pub fn export(store: &mut Store) -> Result<String> {
     let changes = store.project.personal.clone();
     validate(&changes)?;

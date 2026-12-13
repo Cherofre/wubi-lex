@@ -238,3 +238,41 @@ fn two_computers_merge_independent_edits_and_ignore_older_files() {
     assert!(s.project.tables[0].entries[1].deleted && s.project.tables[0].entries[0].fixed);
     assert_eq!(before, s.project);
 }
+
+#[test]
+fn full_transfer_preserves_scheme_and_separates_mobile_outputs() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let mut s = load(a.path());
+    pair(&mut s);
+    let relative = personal::export_scheme(&mut s).unwrap();
+    let path = s.resolve(&relative).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(
+        !text.contains("src.txt")
+            && !text.contains(&a.path().file_name().unwrap().to_string_lossy()[..])
+    );
+    let mut t = Store::open(b.path()).unwrap();
+    t.import_files(&[path]).unwrap();
+    t.save().unwrap();
+    let t = Store::open(b.path()).unwrap();
+    assert_eq!(t.project.rankings, s.project.rankings);
+    assert_eq!(t.project.personal, s.project.personal);
+    let entries = |store: &Store| {
+        store.project.tables[0]
+            .entries
+            .iter()
+            .map(|r| (r.word.clone(), r.code.clone(), r.deleted, r.fixed, r.weight))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(entries(&t), entries(&s));
+    irime::export(&mut s, false).unwrap();
+    let read_mobile = |full| {
+        ["flypy_top.txt", "flypy_user.txt", "report.json"]
+            .map(|name| fs::read(a.path().join(irime::folder(full)).join(name)).unwrap())
+    };
+    let original = read_mobile(false);
+    irime::export(&mut s, true).unwrap();
+    assert_eq!(original, read_mobile(false));
+    read_mobile(true);
+}

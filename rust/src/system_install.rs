@@ -132,8 +132,43 @@ fn loader(path: &Path, checksum: &str) -> String {
         checksum
     )
 }
+pub struct Receipt {
+    pub restored: bool,
+    pub targets: usize,
+    pub report: String,
+}
+
+#[cfg(windows)]
+fn verify_report(response: &serde_json::Value, restore: bool, report: String) -> Result<Receipt> {
+    let operation = if restore { "restore" } else { "install" };
+    ensure!(
+        response["success"] == true
+            && response["real_installation"] == true
+            && response["operation"] == operation,
+        "未收到对应的系统操作成功报告，请核对 {report}"
+    );
+    let targets = response["targets"]
+        .as_u64()
+        .filter(|n| *n > 0)
+        .context("报告没有已验证的文件数量")? as usize;
+    Ok(Receipt {
+        restored: restore,
+        targets,
+        report,
+    })
+}
+
 /// Called only after explicit UI confirmation / CLI --confirm. No automatic installation.
 pub fn run(store: &mut Store, plan_path: &str, restore: bool) -> Result<String> {
+    let result = run_verified(store, plan_path, restore)?;
+    Ok(format!(
+        "{}成功，已校验 {} 个文件。请注销并重新登录。报告位于 {}",
+        if restore { "还原" } else { "安装" },
+        result.targets,
+        path_text(&store.resolve(&result.report)?)
+    ))
+}
+pub fn run_verified(store: &mut Store, plan_path: &str, restore: bool) -> Result<Receipt> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -187,11 +222,7 @@ pub fn run(store: &mut Store, plan_path: &str, restore: bool) -> Result<String> 
             response["message"].as_str().unwrap_or("安装/还原失败"),
             path_text(&path)
         );
-        Ok(format!(
-            "{}；报告：{}",
-            response["message"].as_str().unwrap_or("操作完成"),
-            path_text(&path)
-        ))
+        verify_report(&response, restore, report)
     }
     #[cfg(not(windows))]
     {
@@ -205,6 +236,25 @@ mod tests {
     use super::*;
     use crate::{installation, model::Entry};
     use std::os::windows::process::CommandExt;
+    #[test]
+    fn only_verified_real_operations_produce_receipts() {
+        let mut data = serde_json::json!({"success":true,"operation":"install","real_installation":true,"targets":4});
+        assert_eq!(
+            verify_report(&data, false, "test".into()).unwrap().targets,
+            4
+        );
+        assert!(verify_report(&data, true, "test".into()).is_err());
+        for key in ["success", "real_installation", "targets", "operation"] {
+            let mut bad = data.clone();
+            bad[key] = serde_json::Value::Null;
+            assert!(verify_report(&bad, false, "test".into()).is_err());
+        }
+        data["real_installation"] = false.into();
+        assert!(verify_report(&data, false, "test".into()).is_err());
+        data["real_installation"] = true.into();
+        data["operation"] = "restore".into();
+        assert!(verify_report(&data, true, "test".into()).unwrap().restored);
+    }
     fn exercise(store: &Store, plan: &str, restore: bool, fault: usize) -> serde_json::Value {
         let report = format!(
             "installation-sandbox/{}/test-report-{}.json",

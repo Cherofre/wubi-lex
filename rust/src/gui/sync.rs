@@ -183,7 +183,20 @@ impl App {
                 );
             } else {
                 ui.horizontal_wrapped(|ui| {
-                    ui.heading("电脑间同步");
+                    ui.heading("新电脑首次使用");
+                    if primary_button(ui, !store.project.tables.is_empty(), "导出整套方案")
+                        .clicked()
+                    {
+                        job = Some(Job::SchemeExport);
+                    }
+                });
+                weak_note(
+                    ui,
+                    "把 scheme-…json 传到新电脑，点「码表编辑 → 添加方案 → 从文件导入」。包含全部分表、顺序和个人设置。",
+                );
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.heading("电脑日常同步");
                     if primary_button(ui, !profile.is_empty(), "导出个人改动").clicked() {
                         job = Some(Job::PersonalExport);
                     }
@@ -197,11 +210,11 @@ impl App {
                 });
                 weak_note(
                     ui,
-                    "把 exports/sync/ 下生成的 JSON 交给另一台电脑。更新底表时，先用新工作目录导入底表，再合并个人文件。",
+                    "把 personal-…json 传到另一台电脑，在同一方案里预览合并并保存。换分表或调整表内词序后请重新导出整套方案。",
                 );
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
-                    ui.heading("iRime");
+                    ui.heading("电脑 → 手机 iRime");
                     if ui.button("迁入旧手机词表…").clicked()
                         && let Some(path) = rfd::FileDialog::new().pick_folder()
                     {
@@ -214,13 +227,17 @@ impl App {
                 });
                 weak_note(
                     ui,
-                    "请先备份手机原件，再用 exports/irime/ 下的 flypy_top.txt 和 flypy_user.txt 更新手机。",
+                    "先备份手机旧词表。将生成的 flypy_top.txt 和 flypy_user.txt 传到手机，替换同名文件后重新部署。",
                 );
                 weak_note(
                     ui,
-                    "同码权重越大越靠前。默认导出个人词与调序组，删除只从导出文件移除，手机内置词仍可能出现。",
+                    "默认导出个人词和已调序的同码组。勾选「包含基础词库」可生成完整词表。两种输出单独保存。",
                 );
                 ui.separator();
+                weak_note(
+                    ui,
+                    "各设备之间需要手动传文件。电脑合并保存后，还需安装到本机微软五笔才能生效。",
+                );
                 ui.strong("本机个人改动");
             }
             self.sync.grid(ui, profile);

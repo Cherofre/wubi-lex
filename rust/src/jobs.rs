@@ -16,6 +16,7 @@ pub enum Job {
     Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
     Detach(String),
     SchemePreview,
+    SchemeExport,
     PersonalExport,
     MobileExport(bool),
     SyncPreview(PathBuf, bool),
@@ -48,6 +49,8 @@ pub enum Outcome {
     Reloaded,
     BackupPreview(wubilex_rust::storage::BackupPreview),
     Exported(String),
+    Installed(wubilex_rust::system_install::Receipt),
+    Shared(&'static str, String, String),
     Split(Arc<wubilex_rust::phrase::Split>, Option<usize>),
     Preview(delivery::Preview),
     WordConversion(String, Vec<Edit>),
@@ -58,11 +61,16 @@ pub struct Finished {
     pub result: Result<Outcome>,
 }
 pub struct Worker {
+    pub system_operation: Option<bool>,
     pub receiver: mpsc::Receiver<Finished>,
     pub cancel: Arc<AtomicBool>,
     pub progress: Arc<Mutex<String>>,
 }
 pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::Context) -> Worker {
+    let system_operation = match &job {
+        Job::SystemInstall(_, restore) => Some(*restore),
+        _ => None,
+    };
     let (tx, receiver) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(Mutex::new("准备作业".into()));
@@ -77,7 +85,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                     && store.is_none()
                 {
                     let mut shell = Store::system_recovery(&root)?;
-                    return Ok(Outcome::Exported(wubilex_rust::system_install::run(
+                    return Ok(Outcome::Installed(wubilex_rust::system_install::run_verified(
                         &mut shell, path, true,
                     )?));
                 }
@@ -123,12 +131,19 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         installation::exercise(s, &path)?;
                         Ok(Outcome::Installation(path, Box::new(plan)))
                     }
-                    Job::PersonalExport => Ok(Outcome::Exported(format!(
-                        "个人文件已写入 {}",
-                        personal::export(s)?
-                    ))),
+                    Job::SchemeExport=>{
+                        *status.lock().unwrap()="导出全部分表、排序和个人改动".into();
+                        Ok(Outcome::Shared("整套方案已导出","把这个 JSON 文件传到另一台电脑，进入「码表编辑 → 添加方案 → 从文件导入」。打开新方案后，单独安装到那台电脑的微软五笔。".into(),personal::export_scheme(s)?))
+                    }
+                    Job::PersonalExport => {
+                        s.saved_checksum()?;
+                        Ok(Outcome::Shared("个人改动已导出","在另一台电脑打开同一套方案，进入「备份与同步 → 预览合并」，核对冲突后应用并保存。".into(),personal::export(s)?))
+                    }
                     Job::MobileExport(full) => {
-                        Ok(Outcome::Exported(irime::export(s, full)?.summary()))
+                        s.saved_checksum()?;
+                        let report=irime::export(s,full)?;
+                        Ok(Outcome::Shared(if full{"iRime 完整词表已生成"}else{"iRime 个人词表已生成"},
+                            format!("{}\n请先备份手机旧词表，再把 flypy_top.txt 和 flypy_user.txt 传到手机方案同名位置并重新部署。空表也会覆盖旧文件，请核对后再替换。",report.summary()),irime::folder(full).into()))
                     }
                     Job::SyncPreview(path, mobile) => {
                         let data = if mobile {
@@ -305,7 +320,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         *status.lock().unwrap() =
                             "等待管理员授权并执行系统词库备份、写入与权限恢复；执行期间不强行中断"
                                 .into();
-                        Ok(Outcome::Exported(wubilex_rust::system_install::run(
+                        Ok(Outcome::Installed(wubilex_rust::system_install::run_verified(
                             s, &path, restore,
                         )?))
                     }
@@ -316,6 +331,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
         ctx.request_repaint();
     });
     Worker {
+        system_operation,
         receiver,
         cancel,
         progress,

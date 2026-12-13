@@ -89,7 +89,27 @@ def verify(folder: Path, screenshot: Path) -> dict:
         result=json.loads((root/report).read_text(encoding='utf-8'))
         assert result['rollback_verified'] and result['real_targets_unchanged'] and not result['real_installation']
         assert mock.read_bytes()==original
-        run(['flypy-export',str(source),str(root)])
+        # Existing projects reject a second bootstrap. Reuse the snapshot made by priority.
+        saved = (root / 'project.json').read_bytes()
+        repeated = subprocess.run([str(exe), 'flypy-export', str(source), str(root)],
+                                  capture_output=True, encoding='utf-8', timeout=60)
+        assert repeated.returncode != 0 and '新工作目录' in repeated.stderr
+        assert (root / 'project.json').read_bytes() == saved
+        transfer = root / run(['scheme-export', str(root)]).strip()
+        other = work / 'another-pc'
+        run(['scheme-import', str(other), '新电脑', str(transfer)])
+        target = other / 'schemes' / '新电脑'
+        assert 'tables=2 entries=6' in run(['project-check', str(target)])
+        personal = root / run(['personal-export', str(root)]).strip()
+        preview = json.loads(run(['personal-preview', str(target), str(personal)]))
+        assert not preview['changes'] and not preview['conflicts']
+        for directory, flags in [('irime', []), ('irime-full', ['--full'])]:
+            stats = json.loads(run(['irime-export', str(target), *flags]))
+            for key in ['top', 'user']:
+                phone = target / 'exports' / directory / f'flypy_{key}.txt'
+                rows = [line for line in phone.read_text(encoding='utf-8').splitlines()
+                        if line and not line.startswith('#')]
+                assert len(rows) == stats[key] and all(len(line.split('\t')) == 3 for line in rows)
         snapshots=sorted((root/'backups').glob('*/project.json'),key=lambda p:p.stat().st_mtime_ns);assert snapshots
         corrupt=b'{broken project';(root/'project.json').write_bytes(corrupt)
         run(['recover',str(root),snapshots[-1].relative_to(root).as_posix()])
@@ -126,7 +146,7 @@ def verify(folder: Path, screenshot: Path) -> dict:
     return dict(folder=folder.name, archive=archive.name, archive_sha256=sha(archive.read_bytes()),
                 bytes=archive.stat().st_size, files=len(files), lexicons=len(resources), records=total,
                 hashes_verified=True, archive_matches_folder=True, allowlist_only=True, workspace_empty=True,
-                synthetic_cli_roundtrip=True, scoped_priority_and_unrelated_candidates=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
+                synthetic_cli_roundtrip=True, existing_project_protected=True, scheme_transfer=True, personal_merge_preview=True, irime_exports=True, scoped_priority_and_unrelated_candidates=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
                 system_installation_explicit_confirmation_guard=True, real_interaction_acceptance=False)
 
 

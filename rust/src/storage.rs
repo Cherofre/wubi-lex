@@ -515,7 +515,7 @@ impl Store {
         self.project.tables.push(t);
         Ok(self.project.tables.len() - 1)
     }
-    pub(crate) fn saved_checksum(&self) -> Result<String> {
+    pub fn saved_checksum(&self) -> Result<String> {
         let expected = self
             .hashes
             .get("project.json")

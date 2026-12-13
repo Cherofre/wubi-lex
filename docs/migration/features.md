@@ -2,6 +2,8 @@
 
 状态规则：`旧版已实现/待验` 表示源码存在；`历史移除` 表示默认运行链不存在；`Rust 待实现`、`自动验证`、`UI 验证`独立记录。未运行的验收不能记为通过。
 
+2026-12-13 直通支持用户主动启用的跨应用快捷键。由独立线程使用 [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey) 接收组合键，小窗只处理自身输入。仅通过 [ImmDisableIME](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immdisableime) 关闭该线程的 IME。若 [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) 后未取得前台焦点则取消。用户桌面上的物理快捷键、焦点交接和实际启动待验。
+
 2026-12-13 微软分库增加独立短语文件读写、旧短语同码合并及分库预览。验证覆盖旧版默认短语文本、独立 Python 二进制解析、模拟鼠标与工作目录导出，不包含原生 Windows 输入验收。详见 rust/README.md。
 
 2026-12-13 开发版增加跨表完整编码排序、项目固顶、按词句清单勾选和管理器内直通试用。默认入口与安装状态不变。
@@ -12,7 +14,7 @@
 |---|---|---|---|---|---|
 | 小鹤跨表候选调整 | 新增 | 小鹤文本、项目 JSON、微软 lex | ranking.rs、gui/candidates.rs、delivery.rs、history.rs | 模拟鼠标跨表拖动，保存重开、撤销、单表隔离、lex 逐组回读 | 自动验证通过，Windows 实际候选待验 |
 | 批量词句筛选和恢复 | 新增 | 工作副本与备份 | gui.rs、storage.rs | 清单精确匹配、撤销、同批项目与单表备份校验 | 自动验证通过，原生 UI 待验 |
-| 小鹤直通 | 新增 | 两个内置 Windows 动作 | direct.rs、gui/candidates.rs | 宏识别、未知宏隔离、界面渲染 | 窗口内原型，实际启动和全局触发未验，全局触发未实现 |
+| 小鹤直通 | 新增 | 两个内置 Windows 动作 | direct.rs、gui/candidates.rs、gui/hotkey.rs | 同码计数、快捷键冲突及释放、隔离桌面小窗 | 已实现可选全局快捷键，命令确认和取消自动测试通过。隔离桌面用线程活动窗口代替真实前台，启动动作由测试替身接收 |
 | 86/98/091/092/新世纪/小鹤/郑码/表形码多版本目录 | lib/app/lexNetContents.aardio:getTable；dlg/dict/lex.aardio | 36 个真实公共下载文件；名称和版本源自源码目录 | gui.rs 原有词库；resources/manifest.json | 下载解压哈希、名称、记录数、选择导入 | Rust 36 份真实词库已下载并验证；离线目录与导入已实现；点击验收待做 |
 | 本地/网络浏览、下载、更新 | lib/app/lexContents.aardio；lexNetContents.aardio | HTTP index.json、lex.lzma、AppData 工作词库 | storage.rs；gui.rs；tools/fetch_original_resources.py | 下载解压校验，离线错误，工作副本 | 本地导入和浏览已实现；构建下载已验证；GUI 在线更新待实现 |
 | 复制独立 .lex 文件 | lib/app/lexContents.aardio:copyByIndex；dlg/dict/lex.aardio | 原 .lex | storage.rs:copy_table；gui.rs | 编辑副本后原件 SHA 不变，写入路径不同 | Rust 自动验证通过；真实点击待验 |
@@ -55,7 +57,7 @@
 |---|---|---|
 | 真实系统安装验收与完整短语迁移 | 管理员安装/原件还原已实现，同一执行器临时目标与 ACL 恢复已测；真实 UAC/TrustedInstaller 目标/Windows 输入候选及短语协议待验或待补 | Rust 提供明确确认的安装入口，短语编码默认阻止或明确排除并存报告；开发不替换本机系统词库；完整短语仍使用旧版 |
 | 短语、特殊数组、日期变量 | mschxudp v1/v2 是独立协议，普通 lex 不能表达；需专用解析器及变量展开差分测试 | Rust 已可选择旧短语副本合并、预览和导出，安装与系统变量展开待验 |
-| 托盘、全局热键、切换与原设置 | Win32/TSF/注册表集成尚未实施，现有 Ctrl+S 只是窗口内快捷键 | 使用旧版托盘、热键与设置；两程序并存 |
+| 托盘、全局热键、切换与原设置 | 已实现直通全局快捷键，原版托盘、Ctrl+F2、TSF 和注册表设置待迁移 | 使用旧版托盘、热键与设置；两程序并存 |
 | 英文/五笔/拼音、双拼方案 | 方案枚举、注册表安装/撤销与 TSF 配置未迁移 | 继续旧版菜单或 Windows 输入法设置 |
 | 拆字、笔顺、虚拟键盘、字根图、帮助 | tar 资源尚未建立字符/版本映射与动画播放器；网络字体/图片仍需获取及许可核对 | 保留旧版反查图解/帮助；Rust 基础文本反查可用 |
 | 在线浏览、更新及词频补词 | 已实现构建期真实下载和离线目录；UI 网络状态、超时/取消/更新比对与词频资源未实施 | 旧版更新，或明确运行公开下载脚本后重新打包；不覆盖工作副本 |

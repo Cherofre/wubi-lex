@@ -3,6 +3,12 @@
 ## Active Decisions
 - Status: active
 - Date: 2026-12-13
+- Decision: 用户主动启用后，用 Windows RegisterHotKey 呼出独立小窗。小窗取得焦点后仅匹配 oju、ojs 两个内置动作，须按空格或回车确认。默认关闭，退出时释放，导入宏不能作为执行来源。
+- Reason: 保留普通同码词的输入方式，避免采集其他应用的打字内容。独立线程只关闭本线程的 IME，取消或失焦后清空编码。
+- Consequences / follow-up: 需先按快捷键。隔离桌面测试只验证本地窗口流程，真实前台切换、实际启动和输入法状态另行验收。对应 Windows API 见 docs/migration/features.md。
+
+- Status: active
+- Date: 2026-12-13
 - Decision: 保留完整 lex 导出，另设微软分库预览和工作目录导出。复用安装检查中含 z 及特殊四连键的判定。仅合并用户主动选择的旧短语文件，同码归入短语库，项目候选在前，旧库按原名次接续，跳过项目重复和标删项。
 - Reason: 旧版写入流程会覆盖用户系统短语。分库前先核对候选去向及来源，原有安装防护不变。
 - Consequences / follow-up: 导出使用旧版 mschxudp 写入布局，短语名次从 1 开始，超过 255 或无法无损回读则中止。系统文件变体、日期变量展开及实际候选待验。

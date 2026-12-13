@@ -1,4 +1,6 @@
 mod candidates;
+#[cfg(windows)]
+mod hotkey;
 mod split;
 use crate::jobs::{self, Job, Outcome, Worker};
 use anyhow::{Context, Result, ensure};
@@ -39,6 +41,8 @@ struct App {
     split: Option<split::Dialog>,
     exact: bool,
     paste_list: Option<String>,
+    #[cfg(windows)]
+    hotkey: hotkey::Controls,
     direct_code: String,
     suggestions: Vec<String>,
     root: PathBuf,
@@ -283,6 +287,8 @@ impl App {
             split: None,
             exact: false,
             paste_list: None,
+            #[cfg(windows)]
+            hotkey: Default::default(),
             direct_code: String::new(),
             suggestions: vec![],
             selected_table: None,
@@ -1774,6 +1780,11 @@ impl App {
                     .response
                     .on_disabled_hover_text("请先应用或放弃编辑草稿");
                 }
+                #[cfg(windows)]
+                if let Some(label) = self.hotkey.active() {
+                    ui.separator();
+                    ui.colored_label(ACCENT, format!("直通  {label}"));
+                }
                 if self.dirty || self.pending_edit() {
                     ui.separator();
                     ui.label(RichText::new("● 未保存").color(Color32::from_rgb(168, 92, 12)));
@@ -3153,6 +3164,8 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_job(ctx);
+        #[cfg(windows)]
+        self.hotkey.poll();
         self.frames += 1;
         if let Some(path) = &self.capture {
             if self.frames == 8 {
@@ -3305,7 +3318,7 @@ impl eframe::App for App {
                 egui::CentralPanel::default().show(ctx,|ui|{
             ui.heading("迁移状态与使用边界");ui.label("当前为 Rust 工作副本管理预览。Aardio 仍是完整功能对照，默认入口保持原样。");ui.separator();
             ui.label("本版：主库与短语分库导出、本地导入、工作副本编辑、排序、标记、用户合并、格式转换、保存与恢复、反查及基础造词。");
-            ui.label("待迁移：网络更新、短语系统安装、拆字/笔顺动画、字根图、虚拟键盘、托盘/全局热键、输入法与双拼。");
+            ui.label("待迁移：网络更新、短语系统安装、拆字/笔顺动画、字根图、虚拟键盘、托盘、输入法与双拼。");
             let available=self.catalog.iter().filter(|item|item["relative_path"].as_str().is_some_and(|p|self.resources.join(p).is_file())).count();
             ui.label(format!("原版词库：资源目录中可用 {available}/{} 份；原始压缩文件保持只读。",self.catalog.len()));
             ui.label("系统安装与还原入口已提供，默认不执行；需明确确认和管理员授权。短语编码默认阻止，明确排除会另存报告。临时目标安装/故障回滚/权限还原已测，本机真实安装及输入生效仍待验收。字根字体/图片显示和独立资源许可仍待补。");ui.separator();
@@ -4082,5 +4095,44 @@ mod tests {
         assert_eq!(rows[0].code, "aaa");
         assert_eq!(rows[0].word, "甲");
         assert_eq!(rows[1].word, "丙");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn direct_is_off_by_default_and_counts_only_normal_active_words() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path().into());
+        let p = &mut a.store.as_mut().unwrap().project;
+        let mut deleted = Entry::new("oju", "已删除");
+        deleted.deleted = true;
+        p.tables[0].entries.extend([
+            Entry::new("oju", "同码词"),
+            Entry::new("oju", "$ddcmd(run(notepad.exe),[记事本])"),
+            deleted,
+        ]);
+        p.assign_ids();
+        a.refresh();
+        a.tab = 5;
+        let size = egui::vec2(1080., 680.);
+        let labels = run_ui(&mut a, size);
+        for label in [
+            "启用快捷键",
+            "Ctrl + Alt + O",
+            "同码普通词条 1 条",
+            "打开记事本",
+            "打开计算器",
+        ] {
+            assert!(labels.iter().any(|s| s == label), "{label}: {labels:?}");
+        }
+        assert!(a.hotkey.active().is_none());
+        a.store.as_mut().unwrap().project.tables[0]
+            .entries
+            .retain(|e| e.word != "同码词");
+        a.refresh();
+        assert!(
+            !run_ui(&mut a, size)
+                .iter()
+                .any(|s| s.contains("同码普通词条"))
+        );
     }
 }

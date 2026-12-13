@@ -14,6 +14,7 @@ pub(super) struct Pane {
     rank: usize,
     edited_only: bool,
     macros: Option<Vec<(usize, usize)>>,
+    direct_counts: [usize; 2],
 }
 struct Index {
     rows: Vec<Entry>,
@@ -220,8 +221,8 @@ impl App {
                 warn_note(ui, &e.to_string());
                 return;
             }
-            if wubilex_rust::phrase::needs_phrase(&code,rows.iter().map(|e|e.word.as_str())){
-                warn_note(ui,"微软分库时此组进入短语库，按当前名次导出。");
+            if wubilex_rust::phrase::needs_phrase(&code, rows.iter().map(|e| e.word.as_str())) {
+                warn_note(ui, "微软分库时此组进入短语库，按当前名次导出。");
             }
             let locked = rule.pin.as_ref().is_some_and(|w| w == &rows[0].word);
             let n = rows.len();
@@ -440,9 +441,33 @@ impl App {
         let mut jump = None;
         let mut source = None;
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("直通 · 本窗口试用");
-            weak_note(ui, "在下方输入编码，确认后打开 Windows 应用。仅限此窗口，不会监听其他软件的输入。");
-            ui.add_space(8.);
+            ui.heading("小鹤直通");
+            ui.add_space(6.);
+            #[cfg(windows)]
+            self.hotkey.show(ui);
+            ui.separator();
+            if let Some(store) = &self.store
+                && self.candidates.macros.is_none()
+            {
+                let mut list = Vec::new();
+                self.candidates.direct_counts = [0; 2];
+                for (ti, table) in store.project.tables.iter().enumerate() {
+                    for (ei, row) in table.entries.iter().enumerate().filter(|(_, e)| !e.deleted) {
+                        if direct::is_macro(&row.word) {
+                            list.push((ti, ei));
+                        } else if let Some(action) = direct::Action::lookup(&row.code) {
+                            let slot = match action {
+                                direct::Action::Notepad => 0,
+                                direct::Action::Calculator => 1,
+                            };
+                            self.candidates.direct_counts[slot] += 1;
+                        }
+                    }
+                }
+                self.candidates.macros = Some(list);
+            }
+            ui.strong("窗口内试用");
+            weak_note(ui, "仅直通小窗和下方按钮可以启动内置应用。其他软件中正常输入同码词不会触发。");
             ui.horizontal(|ui| {
                 ui.label("试输");
                 ui.add(egui::TextEdit::singleline(&mut self.direct_code).hint_text("oju 或 ojs").desired_width(150.));
@@ -450,14 +475,18 @@ impl App {
                     self.direct_code.clear();
                 }
             });
-            ui.separator();
-            let query = self.direct_code.trim().to_string();
-            for (code, a) in [("oju", direct::Action::Notepad), ("ojs", direct::Action::Calculator)] {
+            let query = self.direct_code.trim().to_ascii_lowercase();
+            for (i, a) in direct::Action::ALL.into_iter().enumerate() {
+                let code = a.code();
                 ui.horizontal(|ui| {
                     if ui.selectable_label(query == code, RichText::new(code).monospace().size(18.)).clicked() {
                         jump = Some(code);
                     }
                     ui.label(format!("打开{}", a.label()));
+                    let n = self.candidates.direct_counts[i];
+                    if n > 0 {
+                        ui.label(format!("同码普通词条 {n} 条")).on_hover_text("直通与词库分开，普通词条仍按原顺序输入");
+                    }
                     #[cfg(windows)]
                     if ui.add_enabled(query == code, egui::Button::new("确认打开")).clicked() {
                         match a.launch() {
@@ -473,21 +502,7 @@ impl App {
             ui.separator();
             ui.heading("导入的宏");
             weak_note(ui, "保留小鹤原文，可在词库管理编辑。导入内容不会自动执行，也不会作为普通候选写入微软词库。");
-            if let Some(s) = &self.store {
-                let macros = self.candidates.macros.get_or_insert_with(|| {
-                    s.project
-                        .tables
-                        .iter()
-                        .enumerate()
-                        .flat_map(|(ti, t)| {
-                            t.entries
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, e)| !e.deleted && direct::is_macro(&e.word))
-                                .map(move |(ei, _)| (ti, ei))
-                        })
-                        .collect()
-                });
+            if let (Some(s), Some(macros)) = (&self.store, &self.candidates.macros) {
                 let matches: Vec<_> = macros
                     .iter()
                     .copied()

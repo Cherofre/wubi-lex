@@ -2,18 +2,20 @@
 
 ## Current Snapshot
 - Last Updated: 2026-12-13
-- Phase: Rust 开发版已实现微软五笔主词库和短语分库预览与导出
+- Phase: Rust 开发版增加 Windows 可选直通快捷键与独立命令小窗
 - Superpowers Phase: verification
 - Branch: codex/xhyx-manager
 - Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
-- Current Focus: 分库文件已做逐组核对。后续验证跨应用直通、多电脑改动合并和 iRime 下发。
+- Current Focus: 直通已完成隔离验证。下一步推进个人改动的跨电脑合并和 iRime 单向下发。
 - Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 真实 Windows 窗口与微软候选验收待做。直通仅在管理器内确认，未实际启动系统应用。未安装、未打包、未推送。
-- Latest Review: 2026-12-13 12:47 +08:00，在 wubi-lex 根目录对本次分库开发版执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（80 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 423D04BF2D587F5B1EEC30FA741EA3A848192B0E379887D60FB167E17DA15420。Python unittest 24 项通过、2 项跳过。tools.verify_rust 在合成目录与实际 12 表的临时副本执行。主库 65530 条、短语 8631 条，独立 Python 解析证实编码组互斥，候选及名次守恒，源哈希不变。egui 1080×680 模拟点击已验证排除确认、筛选和导出。
+- Current Task: 用户桌面的快捷键、前台交接、系统输入法候选及实际应用启动待验。未安装、未打包、未推送。
+- Latest Review: 2026-12-13 13:11 +08:00，在 wubi-lex 根目录执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（86 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 0007CCB1C7037FBAECF01627AEC6BC778691BBA71514E470F708FD61FEA516D2。Python unittest 24 项通过，2 项跳过。Windows 注册冲突及释放测试使用临时测试组合。隔离桌面实际创建和绘制原生小窗，先验证无前台时取消，再在测试中用线程活动窗口校验输入、确认、重复键、失焦和超时消息，以测试回调代替启动。
+- Earlier Review: 2026-12-13 12:47 +08:00，在 wubi-lex 根目录对本次分库开发版执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（80 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 423D04BF2D587F5B1EEC30FA741EA3A848192B0E379887D60FB167E17DA15420。Python unittest 24 项通过、2 项跳过。tools.verify_rust 在合成目录与实际 12 表的临时副本执行。主库 65530 条、短语 8631 条，独立 Python 解析证实编码组互斥，候选及名次守恒，源哈希不变。egui 1080×680 模拟点击已验证排除确认、筛选和导出。
 - Earlier Review: Rust 73 项通过（含性能测量），cargo fmt 检查和 Clippy 通过。Python 24 项通过、2 项环境相关跳过。合成项目与用户表合并契约通过。12 张只读源表的临时副本共 158272 条，导出 74161 条，报告 89113 条（含 1169 条宏）。独立 lex_probe 对照 69631 组，调整一个完整编码后仅该组变化，输入源哈希不变。egui 模拟鼠标跨表拖动后保存重开通过。
 
 ## Resume Here
+- 直通相关代码在 rust/src/direct.rs、rust/src/gui/hotkey.rs 和 rust/src/gui/candidates.rs。默认关闭，仅本次运行注册。用户需在直通小窗输入编码并确认。未监听普通输入，未改动其他线程的输入法。
 - 微软分库从 rust/src/phrase.rs、delivery.rs、gui/split.rs、rust/tests/phrases.rs 和 tools/verify_rust.py 继续。输入为明确选择的旧短语副本或短语文本，输出为工作目录内五个文件。未读取或替换用户系统短语库，现有安装限制保留。
 - 2026-12-13：从 rust/src/gui/candidates.rs、ranking.rs、direct.rs、delivery.rs 与 rust/tests/ranking.rs 继续。合并导出按完整编码保存人为顺序和独立固顶。安装和真实输入仍需单独验收。旧版状态仅作历史记录。
 

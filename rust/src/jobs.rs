@@ -20,6 +20,8 @@ pub enum Job {
     Reload,
     Restore(PathBuf, String),
     Export(Option<usize>, String, String, bool),
+    Split(Option<usize>, Option<PathBuf>),
+    WriteSplit(Arc<wubilex_rust::phrase::Split>, String, bool),
     Preview(Option<usize>),
     ConvertWords(usize, OpenccConfig),
     Installation(Option<usize>, bool, bool),
@@ -33,6 +35,7 @@ pub enum Outcome {
     Reloaded,
     BackupPreview(wubilex_rust::storage::BackupPreview),
     Exported(String),
+    Split(Arc<wubilex_rust::phrase::Split>, Option<usize>),
     Preview(delivery::Preview),
     WordConversion(String, Vec<Edit>),
     Installation(String, installation::Plan),
@@ -165,6 +168,23 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         s.export_batch(files, "导出码表")?;
                         Ok(Outcome::Exported(format!(
                             "已导出 {n} 个文件到 exports/{name}"
+                        )))
+                    }
+                    Job::Split(selected, source) => {
+                        *status.lock().unwrap() = "核对主词库、短语和同码冲突".into();
+                        let split =
+                            delivery::preview_split(&s.project, selected, source.as_deref())?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消分库预览");
+                        Ok(Outcome::Split(Arc::new(split), selected))
+                    }
+                    Job::WriteSplit(split, name, skip) => {
+                        *status.lock().unwrap() = "校验并提交主词库、短语文件和报告".into();
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消分库导出");
+                        delivery::export_split(s, &split, &name, skip)?;
+                        Ok(Outcome::Exported(format!(
+                            "已导出到 exports/{name}，主词库 {} 条，短语 {} 条",
+                            split.main.len(),
+                            split.phrases.len()
                         )))
                     }
                     Job::Preview(selected) => {

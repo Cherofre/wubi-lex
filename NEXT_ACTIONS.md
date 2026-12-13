@@ -2,15 +2,15 @@
 
 ## Now
 - [ ] 用独立工作目录验收新页面的 Windows 原生鼠标操作、长列表滚动、权重冲突提示、简繁转换与直通确认。只在用户明确要求后打包。
-- [ ] 核对微软特殊短语和 z 编码转换规则，待明确授权后单独验收真实候选。开发测试继续使用临时目标。
+- [ ] 用用户提供的 Windows 短语副本核对文件变体、日期变量与系统名次。真实安装和候选验收另行授权，开发测试继续使用临时目标。
 - [ ] 验证直通跨应用触发方式，处理中文输入状态、取消、同码冲突和应用范围。保持导入宏不可执行。
 - [ ] 设计个人改动的跨电脑合并，覆盖新增、改序、固顶、删除与底表升级。核对旧 iRime 码表并从电脑单向生成手机版本。
 - [ ] 继续原版资源、旧格式、工具、统计和事务清理，范围见功能矩阵与下方历史。
 
 ## Handoff Notes
-- Start here: 从本仓库 codex/xhyx-manager 分支的 rust/README.md、rust/src/gui/candidates.rs 和 rust/tests/ranking.rs 继续。
-- Do not redo: 已完成合并排序、项目快照、独立词库回读和窗口直通原型。保留 Aardio 入口与原始字节。
-- Verify next: 在独立目录核对 Windows 界面、特殊短语、同码碰撞与手机导出。
+- Start here: 从本仓库 codex/xhyx-manager 分支的 rust/README.md、rust/src/direct.rs 和 rust/src/gui/candidates.rs 继续。分库验证见 rust/tests/phrases.rs。
+- Do not redo: 已完成合并排序、项目快照、分库导出、旧短语合并、独立回读和窗口直通原型。保留 Aardio 入口与原始字节。
+- Verify next: 在独立目录核对 Windows 原生界面、跨应用直通、系统短语变体与手机导出。
 - Do not claim: 尚未验证真实系统候选或应用启动，尚未实现全局直通和同步。
 
 ## Historical queue (2026-11-23)

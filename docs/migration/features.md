@@ -2,6 +2,8 @@
 
 状态规则：`旧版已实现/待验` 表示源码存在；`历史移除` 表示默认运行链不存在；`Rust 待实现`、`自动验证`、`UI 验证`独立记录。未运行的验收不能记为通过。
 
+2026-12-13 微软分库增加独立短语文件读写、旧短语同码合并及分库预览。验证覆盖旧版默认短语文本、独立 Python 二进制解析、模拟鼠标与工作目录导出，不包含原生 Windows 输入验收。详见 rust/README.md。
+
 2026-12-13 开发版增加跨表完整编码排序、项目固顶、按词句清单勾选和管理器内直通试用。默认入口与安装状态不变。
 
 2026-10-12 / 0.3.0：新增明确确认的 Windows 管理员安装与还原、独立新建码表、跨表批量复制/移动、来源保留、表头显示排序；修复删除记录进入重码及编辑整表写出校验。临时目标/逻辑验证通过，真实系统与鼠标验收待做。详细见 `editor-audit.md`、`system-installation.md`。
@@ -16,7 +18,7 @@
 | 复制独立 .lex 文件 | lib/app/lexContents.aardio:copyByIndex；dlg/dict/lex.aardio | 原 .lex | storage.rs:copy_table；gui.rs | 编辑副本后原件 SHA 不变，写入路径不同 | Rust 自动验证通过；真实点击待验 |
 | .lex 读写、候选、权重、编辑 | lib/wubi/lexFile.aardio:addFile/saveLex；dlg/dict/wordWeight.aardio | imscwubi 文件、word-weight.lzma | lex.rs；operations.rs；history.rs；gui.rs 编辑器 | lex_probe 逐条解析，顺序/0权重/重复/非BMP/坏文件 | Rust 36 库 4,645,654 条往返通过；编辑逻辑与同码重排/无关权重/无操作保护已测；自动/显式权重可选；额外权重库未提供，UI 待验 |
 | 系统安装与恢复 | lib/tsfUtil.aardio；dlg/dict/lex.aardio | System32/SysWOW64 IME 文件、ACL/TSF | installation.rs；system_install.rs/ps1；jobs.rs；gui.rs | 同一执行器临时目标安装/恢复/权限/冲突；不改本机 | Rust 只读预览、管理员安装/还原入口、原件/权限备份与故障恢复已实现；临时目标与拒写 DACL 验证通过；真实 UAC/系统目标/输入生效、完整短语迁移及 UI 待验 |
-| 短语、特殊字符数组与多行文本 | lib/wubi/phrase.aardio；dlg/dict/phrase.aardio | mschxudp v1/v2、日期变量 | phrase（后续） | 二进制/文本往返、$[]、次序、UTF16 | 旧版实现；Rust 待实现，不能仅当普通 .lex |
+| 短语、特殊字符数组与多行文本 | lib/wubi/phrase.aardio；dlg/dict/phrase.aardio | mschxudp v1/v2、日期变量 | phrase.rs、gui/split.rs、delivery.rs | 二进制/文本往返、$[]、名次、UTF-16 | 旧版写入布局及默认短语验证通过，真实系统文件变体和日期展开待验 |
 | 智能造词、空码补词、郑码/表形码算法 | lib/wubi/lexFile.aardio:combine/combineZhengma/combineBxm；dlg/dict/lex.aardio | 单字全码、词频/流行词来源 | algorithms.rs；gui.rs 反查 | 2/3/4+字词，缺字、非空码不写 | Rust 基础算法和给定词列表补空码自动验证；在线词频/智能筛选尚未迁移 |
 | 文本方向、一行多码/多词、CSV、JSON、LZMA | lib/wubi/lexFile.aardio:addText/getTableData；lib/app/lexContents.aardio:addFile | UTF16/UTF8/旧编码 | formats.rs；gui.rs 导入/导出 | 格式矩阵、百分号空白转义、权重往返 | Rust 基本方向、多码/多词、CSV/JSON/LZMA、UTF16 已测；极点/YAML/INI 全变体、反向带权重待补；GBK 显式导入选择已接入；旧变体仍待验证 |
 | 单字/词组反查 | dlg/spelling.aardio；lexFile.aardio:spelling | 当前 .lex | algorithms.rs；gui.rs | 合成单字/词组查码；逐词对照旧版 | Rust 基础实现与算法测试通过；全部旧版反查选项与真实交互待验 |
@@ -35,7 +37,7 @@
 | 简繁转换 | dlg/dict/lex.aardio:createMenuItems | string.conv、当前词库 | Rust 左侧码表右键菜单；editor.rs 调用 OpenCC 词表 | 碰撞样例、预览与回退、候选/权重保留 | Rust 已接入单表后台预览和撤销；真实鼠标验收待做 |
 | GB2312/词长精简、一字一码、一码一词 | dlg/dict/lex.aardio:createMenuItems、ddSimplified/ddSimplified/ddUnique；lexFile.aardio | 当前词库 | 后续词库操作模块 | 规则及碰撞样例；变更预览与回退；候选/权重保留 | 旧版有实现，Rust 待实现 |
 | 重新计算权重、出简后出全、首选单字/词组 | dlg/dict/lex.aardio:1055-1167；lexFile.aardio:sort/loadWordWeight | 当前候选及词频库 | 后续显式调频操作，区别于普通编辑排序 | 未选编码权重不变；目标组与旧算法逐项比对 | 旧版有实现，运行待验；Rust 普通移动整表重算问题已在 0.2.0/0.2.1 修复，同完整编码组赋权与无关权重保留已测；原显式调频菜单待迁移 |
-| 编码/重码等词库统计、分离系统短语与 z 键短语 | dlg/dict/lex.aardio:965-1023、1240；lexFile.aardio:statistics/removePhrase/removeFromSystemPhrase | 当前词库、系统短语只读快照 | 后续统计/phrase 模块 | 逐项计数、分离前后记录守恒、系统只读快照 | 旧版有实现，运行待验；Rust 待实现 |
+| 编码/重码等词库统计、分离系统短语与 z 键短语 | dlg/dict/lex.aardio:965-1023、1240；lexFile.aardio:statistics/removePhrase/removeFromSystemPhrase | 当前词库、系统短语只读快照 | phrase.rs、gui/split.rs | 主库与短语分离、文件回读、同码合并 | 分组与旧库合并自动验证通过。旧库需手动选择，通用统计功能待补 |
 
 ## 资源账本
 
@@ -52,7 +54,7 @@
 | 未完成能力 | 具体原因 / 下一步 | 过渡方案 |
 |---|---|---|
 | 真实系统安装验收与完整短语迁移 | 管理员安装/原件还原已实现，同一执行器临时目标与 ACL 恢复已测；真实 UAC/TrustedInstaller 目标/Windows 输入候选及短语协议待验或待补 | Rust 提供明确确认的安装入口，短语编码默认阻止或明确排除并存报告；开发不替换本机系统词库；完整短语仍使用旧版 |
-| 短语、特殊数组、日期变量 | mschxudp v1/v2 是独立协议，普通 lex 不能表达；需专用解析器及变量展开差分测试 | 保留旧短语编辑器；不在 Rust 放无效入口 |
+| 短语、特殊数组、日期变量 | mschxudp v1/v2 是独立协议，普通 lex 不能表达；需专用解析器及变量展开差分测试 | Rust 已可选择旧短语副本合并、预览和导出，安装与系统变量展开待验 |
 | 托盘、全局热键、切换与原设置 | Win32/TSF/注册表集成尚未实施，现有 Ctrl+S 只是窗口内快捷键 | 使用旧版托盘、热键与设置；两程序并存 |
 | 英文/五笔/拼音、双拼方案 | 方案枚举、注册表安装/撤销与 TSF 配置未迁移 | 继续旧版菜单或 Windows 输入法设置 |
 | 拆字、笔顺、虚拟键盘、字根图、帮助 | tar 资源尚未建立字符/版本映射与动画播放器；网络字体/图片仍需获取及许可核对 | 保留旧版反查图解/帮助；Rust 基础文本反查可用 |

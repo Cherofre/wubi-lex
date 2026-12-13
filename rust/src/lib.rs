@@ -9,6 +9,7 @@ pub mod installation;
 pub mod lex;
 pub mod model;
 pub mod operations;
+pub mod phrase;
 pub mod ranking;
 pub mod storage;
 pub mod system_install;

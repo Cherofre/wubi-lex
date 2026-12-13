@@ -13,6 +13,13 @@ fn main() {
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("phrase-probe") => {
+            let file = args
+                .get(1)
+                .context("phrase-probe <phrases.lex|phrases.txt>")?;
+            let data = wubilex_rust::phrase::read_input(&fs::read(file)?)?;
+            println!("{}", serde_json::to_string_pretty(&data.rows)?);
+        }
         Some("probe") => {
             let file = args.get(1).context("probe <file.lex>")?;
             println!(
@@ -92,6 +99,30 @@ fn run() -> Result<()> {
         Some("deliver") => {
             anyhow::ensure!(args.len() >= 4, "deliver <root> <format> <name> [--skip]");
             let mut store = Store::open(&PathBuf::from(&args[1]))?;
+            if args[2] == "wubi" {
+                let mut source = None;
+                let mut skip = false;
+                let mut opts = args[4..].iter();
+                while let Some(option) = opts.next() {
+                    match option.as_str() {
+                        "--skip" => skip = true,
+                        "--phrases" if source.is_none() => {
+                            source = Some(PathBuf::from(
+                                opts.next().context("--phrases 需要旧短语文件路径")?,
+                            ))
+                        }
+                        _ => anyhow::bail!("未知或重复参数 {option}"),
+                    }
+                }
+                let split = delivery::preview_split(&store.project, None, source.as_deref())?;
+                delivery::export_split(&mut store, &split, &args[3], skip)?;
+                println!("{}", serde_json::to_string(&split.report)?);
+                return Ok(());
+            }
+            anyhow::ensure!(
+                !args[4..].iter().any(|v| v == "--phrases"),
+                "--phrases 仅用于 wubi 分库导出"
+            );
             let files = delivery::prepare(
                 &store.project,
                 None,
@@ -198,7 +229,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

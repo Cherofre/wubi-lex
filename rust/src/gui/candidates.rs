@@ -220,6 +220,9 @@ impl App {
                 warn_note(ui, &e.to_string());
                 return;
             }
+            if wubilex_rust::phrase::needs_phrase(&code,rows.iter().map(|e|e.word.as_str())){
+                warn_note(ui,"微软分库时此组进入短语库，按当前名次导出。");
+            }
             let locked = rule.pin.as_ref().is_some_and(|w| w == &rows[0].word);
             let n = rows.len();
             pane.rank = pane.rank.clamp(1, n);

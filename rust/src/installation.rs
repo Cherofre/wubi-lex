@@ -27,46 +27,7 @@ pub struct Plan {
     #[serde(default)]
     pub phrase_excluded_count: usize,
 }
-/// Mirrors the retained key-name compatibility check; z codes require the
-/// separate Windows phrase protocol and cannot be installed as ordinary lex.
-pub fn phrase_codes(entries: &[crate::model::Entry]) -> std::collections::HashSet<String> {
-    let mut groups = std::collections::HashMap::<&str, Vec<&crate::model::Entry>>::new();
-    for e in entries.iter().filter(|e| !e.deleted) {
-        groups.entry(&e.code).or_default().push(e);
-    }
-    groups
-        .into_iter()
-        .filter_map(|(code, rows)| {
-            if code.contains('z') {
-                return Some(code.to_string());
-            }
-            let key = code.len() == 4 && code.bytes().all(|c| c == code.as_bytes()[0]);
-            if !key {
-                return None;
-            }
-            let (mut common, mut rare, mut word) = (0, 0, false);
-            for e in &rows {
-                if e.word.chars().count() == 1 {
-                    let (bytes, _, errors) = encoding_rs::GBK.encode(&e.word);
-                    let gb2312 = !errors
-                        && (e.word.is_ascii()
-                            || (bytes.len() == 2
-                                && (0xa1..=0xf7).contains(&bytes[0])
-                                && (0xa1..=0xfe).contains(&bytes[1])));
-                    if gb2312 {
-                        common += 1;
-                    } else if word {
-                        rare += 1;
-                    }
-                } else {
-                    word = true;
-                }
-            }
-            ((common > 0 && common + rare > 4 && rows.len() >= 9) || (common == 0 && rare > 0))
-                .then(|| code.to_string())
-        })
-        .collect()
-}
+pub use crate::phrase::codes as phrase_codes;
 pub fn windows_targets() -> Vec<PathBuf> {
     let win = std::env::var_os("WINDIR")
         .map(PathBuf::from)

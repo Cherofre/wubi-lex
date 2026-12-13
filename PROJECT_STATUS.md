@@ -2,18 +2,20 @@
 
 ## Current Snapshot
 - Last Updated: 2026-12-13
-- Phase: Rust 开发版已实现跨表排序、词句清单勾选、直通窗口原型
+- Phase: Rust 开发版已实现微软五笔主词库和短语分库预览与导出
 - Superpowers Phase: verification
 - Branch: codex/xhyx-manager
 - Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
-- Current Focus: 查验跨表编辑、保存重开和导出一致性。后续做多电脑编辑合并及电脑到手机的 iRime 下发。
+- Current Focus: 分库文件已做逐组核对。后续验证跨应用直通、多电脑改动合并和 iRime 下发。
 - Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
 - Current Task: 真实 Windows 窗口与微软候选验收待做。直通仅在管理器内确认，未实际启动系统应用。未安装、未打包、未推送。
-- Latest Review: Rust 73 项通过（含性能测量），cargo fmt 检查和 Clippy 通过。Python 24 项通过、2 项环境相关跳过。合成项目与用户表合并契约通过。12 张只读源表的临时副本共 158272 条，导出 74161 条，报告 89113 条（含 1169 条宏）。独立 lex_probe 对照 69631 组，调整一个完整编码后仅该组变化，输入源哈希不变。egui 模拟鼠标跨表拖动后保存重开通过。
+- Latest Review: 2026-12-13 12:47 +08:00，在 wubi-lex 根目录对本次分库开发版执行 cargo fmt --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（80 项通过）、Clippy 全目标 -D warnings 和开发构建。rust/target/debug/WubiLex-Rust.exe SHA256 423D04BF2D587F5B1EEC30FA741EA3A848192B0E379887D60FB167E17DA15420。Python unittest 24 项通过、2 项跳过。tools.verify_rust 在合成目录与实际 12 表的临时副本执行。主库 65530 条、短语 8631 条，独立 Python 解析证实编码组互斥，候选及名次守恒，源哈希不变。egui 1080×680 模拟点击已验证排除确认、筛选和导出。
+- Earlier Review: Rust 73 项通过（含性能测量），cargo fmt 检查和 Clippy 通过。Python 24 项通过、2 项环境相关跳过。合成项目与用户表合并契约通过。12 张只读源表的临时副本共 158272 条，导出 74161 条，报告 89113 条（含 1169 条宏）。独立 lex_probe 对照 69631 组，调整一个完整编码后仅该组变化，输入源哈希不变。egui 模拟鼠标跨表拖动后保存重开通过。
 
 ## Resume Here
-- 2026-12-13：从 rust/src/gui/candidates.rs、ranking.rs、direct.rs、delivery.rs 与 rust/tests/ranking.rs 继续。合并导出按完整编码保存人为顺序和独立固顶。安装和短语适配仍需单独验收。旧版状态仅作历史记录。
+- 微软分库从 rust/src/phrase.rs、delivery.rs、gui/split.rs、rust/tests/phrases.rs 和 tools/verify_rust.py 继续。输入为明确选择的旧短语副本或短语文本，输出为工作目录内五个文件。未读取或替换用户系统短语库，现有安装限制保留。
+- 2026-12-13：从 rust/src/gui/candidates.rs、ranking.rs、direct.rs、delivery.rs 与 rust/tests/ranking.rs 继续。合并导出按完整编码保存人为顺序和独立固顶。安装和真实输入仍需单独验收。旧版状态仅作历史记录。
 
 ## Historical snapshots through 2026-11-23
 - 界面入口在 `rust/src/gui.rs` 的 `tables_ui`、`result_grid`、`entry_editor`。新旧原生截图和验证记录见 `docs/migration/ui-ux-audit.md`。

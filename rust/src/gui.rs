@@ -1,4 +1,5 @@
 mod candidates;
+mod split;
 use crate::jobs::{self, Job, Outcome, Worker};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Color32, RichText};
@@ -35,6 +36,7 @@ enum Action {
 }
 struct App {
     candidates: candidates::Pane,
+    split: Option<split::Dialog>,
     exact: bool,
     paste_list: Option<String>,
     direct_code: String,
@@ -278,6 +280,7 @@ impl App {
             message: String::new(),
             tab: 0,
             candidates: Default::default(),
+            split: None,
             exact: false,
             paste_list: None,
             direct_code: String::new(),
@@ -803,7 +806,15 @@ impl App {
                     self.marked.clear();
                     self.message = "项目已打开，恢复前内容已保留".into();
                 }
+                Ok(Outcome::Split(data, selected)) => {
+                    let mut dialog = split::Dialog::new(data, selected);
+                    if let Some(previous) = self.split.take() {
+                        dialog.keep_name(previous);
+                    }
+                    self.split = Some(dialog);
+                }
                 Ok(Outcome::Exported(message)) => {
+                    self.split = None;
                     self.message = message;
                     self.export_open = false;
                 }
@@ -1667,7 +1678,9 @@ impl App {
                             .map(|(i, _)| i)
                             .collect();
                     }
-                    ui.label("按实际生成的 lex 记录顺序展示权重；小鹤短码锚点和完整码分别保留。");
+                    ui.label(
+                        "这里显示完整 lex 的文件顺序。按主词库和短语分开核对，请使用「微软分库」。",
+                    );
                     egui::ScrollArea::both().show_rows(
                         ui,
                         25.,
@@ -1861,6 +1874,17 @@ impl App {
                     .clicked()
                 {
                     self.export_open = true;
+                }
+                if ui
+                    .add_enabled(
+                        self.store.is_some() && !self.pending_edit(),
+                        egui::Button::new("微软分库…"),
+                    )
+                    .on_hover_text("预览主词库、特殊短语和旧库同码冲突，分开导出")
+                    .on_disabled_hover_text("请先应用或放弃编辑草稿")
+                    .clicked()
+                {
+                    self.start_job(Job::Split(self.output_scope(), None), ctx);
                 }
                 ui.menu_button("工具", |ui| {
                     if ui.button("预览微软候选").clicked() {
@@ -2729,6 +2753,7 @@ impl App {
         self.pending.is_some()
             || self.close_confirm
             || self.save_preview
+            || self.split.is_some()
             || self.export_open
             || self.backups_open
             || self.new_entry_open
@@ -3218,7 +3243,7 @@ impl eframe::App for App {
                 .filter_map(|f| f.path.clone())
                 .collect::<Vec<_>>()
         });
-        if !dropped.is_empty() && self.word_conversion.is_none() {
+        if !dropped.is_empty() && self.word_conversion.is_none() && self.split.is_none() {
             self.request(Action::Import(dropped), ctx);
         }
         self.toolbar(ctx);
@@ -3279,8 +3304,8 @@ impl eframe::App for App {
             _ => {
                 egui::CentralPanel::default().show(ctx,|ui|{
             ui.heading("迁移状态与使用边界");ui.label("当前为 Rust 工作副本管理预览。Aardio 仍是完整功能对照，默认入口保持原样。");ui.separator();
-            ui.label("本版：本地导入、工作副本编辑、排序、标记、用户合并、格式转换、保存与恢复、反查及基础造词。");
-            ui.label("待迁移：网络更新、微软短语和特殊数组、拆字/笔顺动画、字根图、虚拟键盘、托盘/全局热键、输入法与双拼。");
+            ui.label("本版：主库与短语分库导出、本地导入、工作副本编辑、排序、标记、用户合并、格式转换、保存与恢复、反查及基础造词。");
+            ui.label("待迁移：网络更新、短语系统安装、拆字/笔顺动画、字根图、虚拟键盘、托盘/全局热键、输入法与双拼。");
             let available=self.catalog.iter().filter(|item|item["relative_path"].as_str().is_some_and(|p|self.resources.join(p).is_file())).count();
             ui.label(format!("原版词库：资源目录中可用 {available}/{} 份；原始压缩文件保持只读。",self.catalog.len()));
             ui.label("系统安装与还原入口已提供，默认不执行；需明确确认和管理员授权。短语编码默认阻止，明确排除会另存报告。临时目标安装/故障回滚/权限还原已测，本机真实安装及输入生效仍待验收。字根字体/图片显示和独立资源许可仍待补。");ui.separator();
@@ -3290,6 +3315,7 @@ impl eframe::App for App {
         }
         self.dialogs(ctx);
         self.extra_dialogs(ctx);
+        self.split_dialog(ctx);
     }
 }
 pub fn launch(

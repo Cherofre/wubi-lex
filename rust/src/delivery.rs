@@ -1,6 +1,7 @@
 use crate::{
     flypy, formats, lex,
     model::{Entry, Project, Table},
+    phrase, ranking,
 };
 use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
@@ -40,6 +41,102 @@ fn filename(name: &str) -> String {
         clean.into()
     }
 }
+fn check_name(name: &str) -> Result<()> {
+    ensure!(
+        !name.is_empty() && !name.contains(['/', '\\', ':']) && filename(name) == name,
+        "请填写有效文件名或导出目录名"
+    );
+    Ok(())
+}
+
+pub fn preview_split(
+    project: &Project,
+    selected: Option<usize>,
+    source: Option<&std::path::Path>,
+) -> Result<phrase::Split> {
+    let output = ranking::build(project, selected)?;
+    let mut existing = if let Some(path) = source {
+        phrase::read_input(&std::fs::read(path).context("读取旧短语库失败")?)?
+    } else {
+        Default::default()
+    };
+    let original = existing.rows.len();
+    if original > 0 {
+        // A phrase from an older backup must not restore a user deletion.
+        let removed: HashSet<_> = project
+            .tables
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| selected.is_none_or(|j| j == *i))
+            .flat_map(|(_, t)| t.entries.iter())
+            .filter(|e| e.deleted)
+            .map(|e| (&e.code, &e.word))
+            .collect();
+        existing
+            .rows
+            .retain(|p| !removed.contains(&(&p.code, &p.word)));
+    }
+    let suppressed = original - existing.rows.len();
+    let mut split = phrase::split(output, existing)?;
+    split.source = source.map(std::fs::canonicalize).transpose()?;
+    split.report.suppressed = suppressed;
+    Ok(split)
+}
+
+pub fn export_split(
+    store: &mut crate::storage::Store,
+    split: &phrase::Split,
+    name: &str,
+    skip: bool,
+) -> Result<()> {
+    let files = prepare_split(split, name, skip)?;
+    if let Some(source) = &split.source {
+        for (path, _) in &files {
+            let dest = store.resolve(path)?;
+            ensure!(
+                !dest.try_exists()? || dest.canonicalize()? != *source,
+                "导出会覆盖所选旧短语文件，请换用其他目录名"
+            );
+        }
+    }
+    store.export_batch(files, "微软五笔分库导出")?;
+    Ok(())
+}
+
+pub fn prepare_split(
+    split: &phrase::Split,
+    name: &str,
+    skip: bool,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    check_name(name)?;
+    ensure!(
+        split.excluded.is_empty() || skip,
+        "请明确排除 {} 条宏、长码或特殊编码后再导出",
+        split.excluded.len()
+    );
+    let dir = format!("exports/{name}");
+    let text = phrase::to_text(&split.phrases)?;
+    ensure!(
+        phrase::parse_text(&text)? == split.phrases,
+        "短语文本回读不一致"
+    );
+    // Write the full set on every run, including empty lists. This prevents
+    // a previous export's phrases or exclusion list surviving a re-export.
+    Ok(vec![
+        (format!("{dir}/main.lex"), lex::write(&split.main)?),
+        (format!("{dir}/phrases.lex"), phrase::write(&split.phrases)?),
+        (format!("{dir}/phrases.txt"), text.into_bytes()),
+        (
+            format!("{dir}/incompatible.json"),
+            serde_json::to_vec_pretty(&split.excluded)?,
+        ),
+        (
+            format!("{dir}/summary.json"),
+            serde_json::to_vec_pretty(&split.report)?,
+        ),
+    ])
+}
+
 pub fn prepare(
     project: &Project,
     selected: Option<usize>,
@@ -47,10 +144,11 @@ pub fn prepare(
     name: &str,
     skip: bool,
 ) -> Result<Vec<(String, Vec<u8>)>> {
-    ensure!(
-        !name.is_empty() && !name.contains(['/', '\\', ':']) && filename(name) == name,
-        "请填写有效文件名或导出目录名"
-    );
+    check_name(name)?;
+    if format == "wubi" {
+        let split = preview_split(project, selected, None)?;
+        return prepare_split(&split, name, skip);
+    }
     if format == "flypy-all" {
         let mut used = HashSet::new();
         let mut files = Vec::new();

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
 import subprocess
 import tempfile
 from collections import defaultdict
@@ -23,6 +24,44 @@ def run(exe: Path, args: list[str]) -> None:
 
 def source_hashes(root: Path) -> dict[str, str]:
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*.txt') if '.flypy-backups' not in p.parts}
+
+
+def check_split(exe: Path, work: Path, original: dict) -> dict:
+    """Decode the legacy mschxudp layout independently of the Rust reader."""
+    run(exe, ['deliver', str(work), 'wubi', 'split', '--skip'])
+    output = work / 'exports/split'
+    data = (output / 'phrases.lex').read_bytes()
+    signature, magic, version, table, start, end, count = struct.unpack_from('<8s6I', data)
+    if (signature, magic, version, table, start, end) != (
+        b'mschxudp', 0x00600002, 1, 64, 64 + 4 * count, len(data)
+    ):
+        raise AssertionError('Unexpected phrase layout')
+    offsets = [*struct.unpack_from(f'<{count}I', data, table), end - start]
+    phrases = defaultdict(list)
+    for a, b in zip(offsets, offsets[1:]):
+        record = data[start + a:start + b]
+        h1, h2, split, pos, flag, _, deleted = struct.unpack_from('<HHHBBBB', record)
+        if (h1, h2, flag, deleted) != (16, 16, 6, 0):
+            raise AssertionError('Unexpected phrase record flags')
+        code = record[16:split].decode('utf-16le')
+        word = record[split:].decode('utf-16le')
+        if not code.endswith('\0') or not word.endswith('\0'):
+            raise AssertionError('Unterminated phrase record')
+        phrases[code[:-1]].append((word[:-1], pos))
+
+    main = defaultdict(list)
+    for row in parse_lex(output / 'main.lex'):
+        main[row.code].append((row.word, row.weight))
+    if main.keys() & phrases.keys() or main.keys() | phrases.keys() != original.keys():
+        raise AssertionError('Code group missing or present in both files')
+    for code, rows in main.items():
+        if 'z' in code or original[code] != rows:
+            raise AssertionError('Main lex routing, order or weight changed')
+    for code, rows in phrases.items():
+        if rows != [(word, i) for i, (word, _) in enumerate(original[code], 1)]:
+            raise AssertionError('Phrase order or candidate number changed')
+    return dict(main_records=sum(map(len, main.values())), main_groups=len(main),
+                phrase_records=count, phrase_groups=len(phrases))
 
 
 def check_project(exe: Path, source: Path, work: Path, user: Path | None = None) -> dict:
@@ -72,11 +111,12 @@ def check_project(exe: Path, source: Path, work: Path, user: Path | None = None)
     if dict(actual_groups) != dict(expected_groups):
         raise AssertionError('lex_probe record/weight groups differ')
     run(exe, ['project-check', str(work)])
+    split = check_split(exe, work, expected_groups)
     if before != source_hashes(source):
         raise AssertionError('Source files changed')
     excluded = json.loads((work / 'exports/incompatible.json').read_text(encoding='utf-8'))
     return dict(tables=len(reference.tables), entries=sum(len(t.entries) for t in reference.tables), excluded_from_lex=len(excluded),
-                exported_records=len(records), source_unchanged=True, merge_stats=expected_stats,
+                exported_records=len(records), split=split, source_unchanged=True, merge_stats=expected_stats,
                 anchors={c: [r.word for r in records if r.code == c] for c in ('ymy', 'hhh')})
 
 
@@ -110,7 +150,7 @@ if __name__ == '__main__':
         source = root / 'source'
         source.mkdir()
         (source / 'first.txt').write_text('---config@码表分类=主码\r\n---config@码表别名=首选字词\r\n有没有\tymyy\r\n有没有啊\tymyu\r\n哈哈哈\thhhx\r\n呵呵呵\thhhe\r\n', encoding='utf-8-sig', newline='')
-        (source / 'second.txt').write_text('---config@码表分类=辅码\r\n---config@码表别名=次选字词\r\n次选\tymyy\r\n删除词\tzzzz#删#固\r\n', encoding='utf-8-sig', newline='')
+        (source / 'second.txt').write_text('---config@码表分类=辅码\r\n---config@码表别名=次选字词\r\n次选\tymyy\r\n短语一\taz\r\n短语二\taz\r\n删除词\tzzzz#删#固\r\n', encoding='utf-8-sig', newline='')
         user = root / 'user.txt'
         user.write_text('---config@码表分类=主码-用户码表\r\n---config@码表别名=用户\r\n次选\tymyy#删\r\n新词\tymyb#固\r\n', encoding='utf-8-sig', newline='')
         result['synthetic'] = check_project(exe, source, root / 'synthetic')

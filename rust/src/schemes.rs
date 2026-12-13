@@ -70,6 +70,53 @@ mod tests {
     use super::*;
     use crate::model::{Entry, Table};
     #[test]
+    fn detach_is_atomic_and_restorable_after_reopen() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        for (name, code, word) in [
+            ("直通", "oju", "$ddcmd(run(notepad.exe),[记事本])"),
+            ("Ｏ符", "oz", "☆"),
+            ("拼字", "abcdef", "甲"),
+        ] {
+            s.project.tables.push(Table {
+                alias: name.into(),
+                relative_path: format!("work/{name}.txt"),
+                format: "flypy".into(),
+                entries: vec![Entry::new(code, word)],
+                ..Default::default()
+            });
+        }
+        s.project.assign_ids();
+        s.save().unwrap();
+        let original = s.project.clone();
+        let paths = ["work/Ｏ符.txt".to_string(), "work/拼字.txt".to_string()];
+        assert!(
+            s.detach_tables(&[paths[0].clone(), "work/missing.txt".into()])
+                .is_err()
+        );
+        assert!(
+            s.detach_tables(&[paths[0].clone(), paths[0].clone()])
+                .is_err()
+        );
+        assert_eq!(s.project, original);
+        let mut stale = Store::open(d.path()).unwrap();
+        let backup = s.detach_tables(&paths).unwrap();
+        assert_eq!(backup.len(), 1);
+        assert!(stale.detach_tables(&paths).is_err());
+        let mut s = Store::open(d.path()).unwrap();
+        assert_eq!(s.project.tables, original.tables[..1]);
+        assert_eq!(s.project.personal, original.personal);
+        let path = s.resolve(&paths[0]).unwrap();
+        let data = fs::read(&path).unwrap();
+        fs::write(&path, b"external").unwrap();
+        assert!(s.restore(&backup[0]).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"external");
+        fs::write(&path, data).unwrap();
+        s.restore(&backup[0]).unwrap();
+        assert_eq!(Store::open(d.path()).unwrap().project, original);
+    }
+
+    #[test]
     fn schemes_are_independent_and_cannot_escape_the_workspace() {
         let tmp = tempfile::tempdir().unwrap();
         let home = tmp.path();

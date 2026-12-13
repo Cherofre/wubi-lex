@@ -2,15 +2,15 @@
 
 ## Current Snapshot
 - Last Updated: 2026-12-13
-- Phase: Rust 整套方案管理、微软五笔主词库与用户短语联合安装适配、Windows 窗口闪白排查
+- Phase: Rust 纯码表方案分表管理、已安装短语核对和整套预览
 - Superpowers Phase: verification
 - Branch: codex/xhyx-manager
 - Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
-- Current Focus: 一套方案可含多张分表。「我的方案」可新建、复制、打开及整套预览。Windows 默认 Direct3D 12，原 OpenGL 后端用 --opengl 启用。
+- Current Focus: 我的方案支持移出分表并备份。保留直通原始数据，暂不开发输入码触发外部程序。
 - Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 用户屏幕长时间切换和闪白情况、实际系统安装与输入候选仍待验收。开发只演练副本，未写入真实系统主库或用户短语，未打包、未推送。
-- Latest Review: 2026-12-13 17:17 +08:00，在 wubi-lex 使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（98 项通过）、Clippy 全目标 -D warnings 及开发构建。Python unittest 24 项通过、2 项跳过，tools.verify_rust 合成与用户合并通过。原开发程序仍在使用，编译成果另存 rust/target/debug/WubiLex-方案版.exe，沿用工作目录。SHA256 17B8817832968CBE96EA7F3FF058B8D68D82841FCE1B768F1856DF1AD7833C9D。临时四文件测试覆盖正常安装、还原及写入第 3、4 项后的故障回滚。真实方案只执行 scheme-preview 和 install-rehearse，独立解析两类候选并验证编码互斥，主库、用户短语及系统同名短语文件哈希均未变。原生测试采集 DX12 两页各 12 帧、OpenGL 方案页 17 帧均有内容，未据此断定屏幕闪白已解决。
+- Current Task: 当前小鹤音形已移出拼字、Ｏ符、快符，工作文件与完整项目快照留存。当前系统仍是此前安装版本。本轮只演练副本，未安装、未打包、未推送。屏幕闪白和系统候选仍待验收。
+- Latest Review: 2026-12-13 19:56 +08:00，在 wubi-lex 使用 CARGO_TARGET_DIR=rust/target/scheme 执行 cargo fmt --manifest-path rust/Cargo.toml --check、cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored --test-threads=1（100 项通过）、Clippy 全目标 -D warnings、开发构建及 Python unittest（24 项通过、2 项跳过）。rust/target/debug/WubiLex-纯码表版.exe SHA256 06F1799FA4E8E3EDFF9E0B0BFB3FCEDCBBFFB498821DCBE6109859D7AE7CB74E。原生截图核对 9 张分表及移出按钮。project-check、完整备份、工作文件哈希和个人偏好比对通过。真实工作副本 scheme-preview 和 install-rehearse 通过，独立解析结果与上次安装相比只减少指定分表中的 436 条候选，原有用户短语未丢失，系统文件未改动。未实测点击移出或安装后的系统候选。
 
 ## Resume Here
 - 方案入口在 rust/src/gui/schemes.rs 与 schemes.rs。v2 安装计划见 installation.rs、system_install.rs 和 system_install.ps1。必须保留当前工作目录、安装原件与日志。请勿对存有开发版工作副本的 target 目录运行 cargo clean。

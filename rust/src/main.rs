@@ -289,6 +289,15 @@ fn run() -> Result<()> {
                 )?
             );
         }
+        Some("detach-tables") => {
+            anyhow::ensure!(args.len() >= 3, "detach-tables <root> <work/path> ...");
+            let mut s = Store::open(&PathBuf::from(&args[1]))?;
+            for b in s.detach_tables(&args[2..])? {
+                if b.ends_with("/project.json") {
+                    println!("{b}");
+                }
+            }
+        }
         Some("project-check") => {
             let p = Store::open(&PathBuf::from(args.get(1).context("project-check <root>")?))?;
             println!(
@@ -302,7 +311,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\ndetach-tables <root> <work/path> ...\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

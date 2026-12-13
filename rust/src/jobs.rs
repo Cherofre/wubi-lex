@@ -14,6 +14,7 @@ use wubilex_rust::{
 use wubilex_rust::{irime, personal};
 pub enum Job {
     Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
+    Detach(String),
     SchemePreview,
     PersonalExport,
     MobileExport(bool),
@@ -50,7 +51,7 @@ pub enum Outcome {
     Split(Arc<wubilex_rust::phrase::Split>, Option<usize>),
     Preview(delivery::Preview),
     WordConversion(String, Vec<Edit>),
-    Installation(String, installation::Plan),
+    Installation(String, Box<installation::Plan>),
 }
 pub struct Finished {
     pub store: Option<Store>,
@@ -104,6 +105,11 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         *s = next;
                         Ok(Outcome::Switched(name))
                     }
+                    Job::Detach(path) => {
+                        *status.lock().unwrap() = "备份方案并移出分表".into();
+                        s.detach_tables(&[path])?;
+                        Ok(Outcome::Reloaded)
+                    }
                     Job::SchemePreview => {
                         *status.lock().unwrap() =
                             "合并全部分表和旧短语，备份安装目标并演练回滚".into();
@@ -115,7 +121,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         )?;
                         ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
                         installation::exercise(s, &path)?;
-                        Ok(Outcome::Installation(path, plan))
+                        Ok(Outcome::Installation(path, Box::new(plan)))
                     }
                     Job::PersonalExport => Ok(Outcome::Exported(format!(
                         "个人文件已写入 {}",
@@ -287,7 +293,7 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                                 "安装预览不兼容项报告",
                             )?;
                         }
-                        Ok(Outcome::Installation(path, plan))
+                        Ok(Outcome::Installation(path, Box::new(plan)))
                     }
                     Job::Rehearse(p) => {
                         *status.lock().unwrap() = "仅演练副本应用、备份与回滚".into();

@@ -21,6 +21,8 @@ pub struct PhraseCandidate {
     pub sha256: String,
     pub records: usize,
     pub retained: usize,
+    #[serde(default)]
+    pub retired: usize,
 }
 #[derive(Serialize, Deserialize)]
 pub struct Plan {
@@ -74,6 +76,88 @@ pub fn user_phrase_targets() -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
+/// A byte-identical previous installation contains both user phrases and our
+/// own generated rows. Only the former belong in the next merge. Never infer
+/// ownership from a matching code, a rehearsal or an edited system file.
+fn previous_user_rows(
+    store: &Store,
+    users: &[PathBuf],
+    old: &[Vec<u8>],
+) -> Result<Option<phrase::Existing>> {
+    let Some(first) = old.first() else {
+        return Ok(None);
+    };
+    let folder = store.resolve("installation-sandbox")?;
+    if !folder.try_exists()? || old.iter().any(|b| b != first) {
+        return Ok(None);
+    }
+    let live_hash = hash(first);
+    let mut baseline = None;
+    for item in fs::read_dir(folder)? {
+        let item = item?;
+        let id = item.file_name().to_string_lossy().into_owned();
+        if uuid::Uuid::parse_str(&id).is_err() || !item.file_type()?.is_dir() {
+            continue;
+        }
+        let base = format!("installation-sandbox/{id}");
+        let journal = store.resolve(&format!("{base}/system-journal.json"))?;
+        if !journal.is_file() {
+            continue;
+        }
+        let Ok(log) = serde_json::from_slice::<serde_json::Value>(&fs::read(journal)?) else {
+            continue;
+        };
+        if log["phase"] != "installed" {
+            continue;
+        }
+        let path = store.resolve(&format!("{base}/plan.json"))?;
+        if !path.is_file() {
+            continue;
+        }
+        let bytes = fs::read(path)?;
+        if log["plan_hash"] != hash(&bytes) {
+            continue;
+        }
+        let plan: Plan = serde_json::from_slice(&bytes)?;
+        let Some(p) = &plan.phrases else { continue };
+        if p.sha256 != live_hash || plan.id != id {
+            continue;
+        }
+        plan.validate_layout()?;
+        let targets = &plan.targets[p.first_target..];
+        if targets.len() != users.len()
+            || !targets.iter().zip(users).all(|(t, u)| {
+                u.canonicalize().is_ok_and(|v| {
+                    v.to_string_lossy()
+                        .trim_start_matches(r"\\?\")
+                        .eq_ignore_ascii_case(&t.source)
+                })
+            })
+        {
+            continue;
+        }
+        // More than one matching history is ambiguous. Keep all live rows.
+        if baseline.is_some() {
+            return Ok(None);
+        }
+        for (i, t) in targets.iter().enumerate() {
+            ensure!(
+                t.snapshot == format!("{base}/original/{}.lex", p.first_target + i),
+                "原短语备份路径无效"
+            );
+            let bytes = fs::read(store.resolve(&t.snapshot)?)?;
+            ensure!(hash(&bytes) == t.sha256, "原短语备份校验失败，请先核对");
+            let original = phrase::read(&bytes)?;
+            if let Some(prev) = &baseline {
+                let prev: &phrase::Existing = prev;
+                ensure!(prev.rows == original.rows, "原短语备份不一致，请先核对");
+            }
+            baseline = Some(original);
+        }
+    }
+    Ok(baseline)
+}
+
 /// Read each user file once. Split and back up exactly the same bytes.
 pub fn prepare_scheme(
     store: &mut Store,
@@ -98,7 +182,27 @@ pub fn prepare_scheme(
         existing = Some(parsed);
         old.push(bytes);
     }
-    let split = delivery::split_existing(&store.project, None, existing.unwrap_or_default())?;
+    let mut existing = existing.unwrap_or_default();
+    let mut generated = std::collections::HashSet::new();
+    if let Some(mut original) = previous_user_rows(store, users, &old)? {
+        let live: std::collections::HashSet<_> =
+            existing.rows.iter().map(|r| (&r.code, &r.word)).collect();
+        original.rows.retain(|r| live.contains(&(&r.code, &r.word)));
+        generated.extend(existing.rows.into_iter().map(|r| (r.code, r.word)));
+        for r in &original.rows {
+            generated.remove(&(r.code.clone(), r.word.clone()));
+        }
+        existing.rows = original.rows;
+    }
+    let split = delivery::split_existing(&store.project, None, existing)?;
+    if !generated.is_empty() {
+        for r in &split.phrases {
+            generated.remove(&(r.code.clone(), r.word.clone()));
+        }
+        for r in &split.main {
+            generated.remove(&(r.code.clone(), r.word.clone()));
+        }
+    }
     ensure!(
         skip || split.excluded.is_empty(),
         "有 {} 条不兼容编码或宏，请先确认排除并保留报告",
@@ -154,6 +258,7 @@ pub fn prepare_scheme(
             candidate: file.clone(),
             sha256: hash(&bytes),
             records: split.phrases.len(),
+            retired: generated.len(),
             retained: split
                 .phrases
                 .iter()
@@ -421,6 +526,74 @@ mod tests {
             "a"
         );
         assert_eq!(candidate, lex::write(&entries).unwrap());
+    }
+    #[test]
+    fn only_verified_installed_phrases_are_retired_after_detaching() {
+        use crate::{model::Table, phrase::Phrase};
+        let d = tempfile::tempdir().unwrap();
+        let mut store = Store::open(d.path()).unwrap();
+        let main = [d.path().join("ChsWubi.lex")];
+        let users = [d.path().join("phrases.lex")];
+        fs::write(&main[0], lex::write(&[Entry::new("aa", "甲")]).unwrap()).unwrap();
+        let personal = Phrase {
+            code: "zz".into(),
+            word: "原有".into(),
+            position: 2,
+        };
+        fs::write(
+            &users[0],
+            phrase::write(std::slice::from_ref(&personal)).unwrap(),
+        )
+        .unwrap();
+        for (name, entries) in [
+            ("main", vec![Entry::new("aa", "甲")]),
+            (
+                "symbols",
+                vec![Entry::new("zz", "☆"), Entry::new("zz", "原有")],
+            ),
+        ] {
+            store.project.tables.push(Table {
+                alias: name.into(),
+                format: "flypy".into(),
+                relative_path: format!("work/{name}.txt"),
+                entries,
+                ..Default::default()
+            });
+        }
+        store.project.assign_ids();
+        store.save().unwrap();
+        let (path, plan) = prepare_scheme(&mut store, &main, &users, false).unwrap();
+        let candidate = plan.phrase_bytes(&store).unwrap().unwrap();
+        fs::write(&users[0], &candidate).unwrap();
+        store.detach_tables(&["work/symbols.txt".into()]).unwrap();
+        let preview = |s: &mut Store| {
+            let (_, plan) = prepare_scheme(s, &main, &users, false).unwrap();
+            let data = phrase::read(&plan.phrase_bytes(s).unwrap().unwrap()).unwrap();
+            (plan.phrases.unwrap().retired, data.rows)
+        };
+        assert_eq!(preview(&mut store).1.len(), 2);
+        let journal = store
+            .resolve(&path)
+            .unwrap()
+            .with_file_name("system-journal.json");
+        let checksum = hash(&fs::read(store.resolve(&path).unwrap()).unwrap());
+        fs::write(
+            journal,
+            serde_json::to_vec(&serde_json::json!({"phase":"installed","plan_hash":checksum}))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(preview(&mut store), (1, vec![personal]));
+        assert_eq!(fs::read(&users[0]).unwrap(), candidate);
+        let mut changed = phrase::read(&candidate).unwrap().rows;
+        changed.push(Phrase {
+            code: "za".into(),
+            word: "手动添加".into(),
+            position: 1,
+        });
+        fs::write(&users[0], phrase::write(&changed).unwrap()).unwrap();
+        let (retired, rows) = preview(&mut store);
+        assert_eq!((retired, rows.len()), (0, 3));
     }
     #[test]
     fn rehearsal_and_failure_never_modify_original_target() {

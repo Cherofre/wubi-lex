@@ -862,7 +862,10 @@ impl App {
                     self.original = None;
                     self.draft = None;
                     self.marked.clear();
-                    self.message = "项目已打开，恢复前内容已保留".into();
+                    self.install_plan = None;
+                    self.preview = None;
+                    self.split = None;
+                    self.message = "已更新方案，原内容保留在备份中".into();
                 }
                 Ok(Outcome::Split(data, selected)) => {
                     let mut dialog = split::Dialog::new(data, selected);
@@ -892,7 +895,7 @@ impl App {
                     }
                 }
                 Ok(Outcome::Installation(path, plan)) => {
-                    self.install_plan = Some((path, plan));
+                    self.install_plan = Some((path, *plan));
                     self.install_open = true;
                 }
                 Err(e) => self.error = format!("{e:#}"),
@@ -1781,6 +1784,7 @@ impl App {
                     ui.heading("整套方案 · 主词库与用户短语");
                     if let Some(p)=&plan.phrases{
                         ui.label(format!("主词库 {} 条   ·   短语 {} 条（含保留的旧短语 {} 条）",plan.records,p.records,p.retained));
+                        if p.retired>0 {ui.label(format!("上次安装新增的 {} 条短语已不在本方案，本次不再合并。",p.retired));}
                     }
                     else{ui.label(format!("主词库 {} 条，不改用户短语。",plan.records));}
                     ui.label(format!("直通宏、长码和特殊编码共 {} 条不写入微软五笔，原方案保留。详情见 incompatible.json。",plan.incompatible));

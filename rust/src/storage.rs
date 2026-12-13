@@ -526,6 +526,34 @@ impl Store {
         );
         Ok(expected.clone())
     }
+    /// Remove membership only. Keep the work files and the complete pre-edit snapshot.
+    pub fn detach_tables(&mut self, paths: &[String]) -> Result<Vec<String>> {
+        self.saved_checksum()?;
+        let wanted: std::collections::HashSet<_> = paths.iter().collect();
+        ensure!(
+            !wanted.is_empty() && wanted.len() == paths.len(),
+            "请选择不重复的分表"
+        );
+        let mut remaining = self.project.tables.clone();
+        remaining.retain(|t| !wanted.contains(&t.relative_path));
+        ensure!(
+            remaining.len() + wanted.len() == self.project.tables.len(),
+            "分表已变化，请刷新"
+        );
+        let previous = std::mem::replace(&mut self.project.tables, remaining);
+        match self.write_snapshot() {
+            Ok(backups) => {
+                for path in paths {
+                    self.hashes.remove(path);
+                }
+                Ok(backups)
+            }
+            Err(e) => {
+                self.project.tables = previous;
+                Err(e)
+            }
+        }
+    }
     pub fn save(&mut self) -> Result<Vec<String>> {
         let previous = if let Some(expected) = self.hashes.get("project.json") {
             let bytes = fs::read(self.resolve("project.json")?)?;
@@ -661,14 +689,25 @@ impl Store {
         // then normal save backs up the current project/work files. No blind file swap.
         let (bytes, _) = self.read_backup(backup)?;
         let before = self.project.clone();
+        let mut reattached = Vec::new();
         if target == "project.json" {
             let p: Project = serde_json::from_slice(&bytes)?;
             ensure!(p.version == 1, "备份版本无效");
             for t in &p.tables {
                 ensure!(t.relative_path.starts_with("work/"), "备份指向源文件");
-                self.resolve(&t.relative_path)?;
-                formats::write(t, &t.format)?;
+                let path = self.resolve(&t.relative_path)?;
+                let expected = formats::write(t, &t.format)?;
+                // Detached files may be reused only when identical to the snapshot.
+                if !self.hashes.contains_key(&t.relative_path) && path.try_exists()? {
+                    ensure!(
+                        fs::read(path)? == expected,
+                        "已移出的工作文件有改动，未覆盖：{}",
+                        t.relative_path
+                    );
+                    reattached.push((t.relative_path.clone(), hash(&expected)));
+                }
             }
+            self.hashes.extend(reattached.iter().cloned());
             self.project = p;
             self.project.root = self.root.to_string_lossy().into();
         } else {
@@ -716,6 +755,9 @@ impl Store {
         };
         if let Err(err) = result {
             self.project = before;
+            for (path, _) in reattached {
+                self.hashes.remove(&path);
+            }
             return Err(err);
         }
         Ok(target)

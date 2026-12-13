@@ -8,6 +8,7 @@ pub(super) struct Pane {
     pub main_label: String,
     pub names: Option<Vec<String>>,
     pub name: String,
+    pub(super) detach: Option<String>,
 }
 impl Pane {
     pub fn label(&self) -> &str {
@@ -151,7 +152,7 @@ impl App {
                 .column(Column::remainder().clip(true))
                 .column(Column::initial(178.).clip(true))
                 .column(Column::exact(106.))
-                .column(Column::exact(110.))
+                .column(Column::exact(160.))
                 .header(27., |mut row| {
                     for h in ["顺序", "分表", "分类", "记录数", "操作"] {
                         row.col(|ui| {
@@ -177,9 +178,18 @@ impl App {
                             ui.label(t.entries.len().to_string());
                         });
                         row.col(|ui| {
-                            if ui.button("编辑分表").clicked() {
-                                edit = Some(Some(i));
-                            }
+                            ui.horizontal(|ui| {
+                                if ui.button("编辑分表").clicked() {
+                                    edit = Some(Some(i));
+                                }
+                                if ui
+                                    .add_enabled(!unsaved, egui::Button::new("移出"))
+                                    .on_disabled_hover_text("请先保存方案")
+                                    .clicked()
+                                {
+                                    self.library.detach = Some(t.relative_path.clone());
+                                }
+                            });
                         });
                     })
                 });
@@ -187,6 +197,40 @@ impl App {
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(&ctx.style()).fill(WORKSPACE))
             .show(ctx, render);
+        if let Some(path) = self.library.detach.clone() {
+            if let Some(t) = self
+                .store
+                .as_ref()
+                .and_then(|s| s.project.tables.iter().find(|t| t.relative_path == path))
+            {
+                egui::Modal::new(egui::Id::new("detach_table")).show(ctx, |ui| {
+                    ui.heading("移出分表");
+                    ui.label(format!(
+                        "从「{}」移出「{}」的 {} 条记录？",
+                        self.library.label(),
+                        t.alias,
+                        t.entries.len()
+                    ));
+                    ui.label("保存前会备份完整方案。源文件和已安装的词库都保持不变。");
+                    ui.horizontal(|ui| {
+                        if ui.button("取消").clicked()
+                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        {
+                            self.library.detach = None;
+                        }
+                        if ui
+                            .add_enabled(!unsaved, egui::Button::new("备份并移出"))
+                            .clicked()
+                        {
+                            job = Some(Job::Detach(path));
+                            self.library.detach = None;
+                        }
+                    });
+                });
+            } else {
+                self.library.detach = None;
+            }
+        }
         if let Some(index) = edit {
             self.tab = 0;
             self.reset_query_filters();

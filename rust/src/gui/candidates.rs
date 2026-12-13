@@ -467,7 +467,7 @@ impl App {
                 self.candidates.macros = Some(list);
             }
             ui.strong("窗口内试用");
-            weak_note(ui, "仅直通小窗和下方按钮可以启动内置应用。其他软件中正常输入同码词不会触发。");
+            weak_note(ui, "微软五笔码表不执行直通命令。原始命令保留在方案里，安装时会跳过。下方按钮仅供管理器内试用。");
             ui.horizontal(|ui| {
                 ui.label("试输");
                 ui.add(egui::TextEdit::singleline(&mut self.direct_code).hint_text("oju 或 ojs").desired_width(150.));

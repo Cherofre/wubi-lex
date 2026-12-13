@@ -43,6 +43,8 @@ pub struct Project {
     pub source_root: String,
     pub tables: Vec<Table>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub personal: crate::personal::Profile,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub rankings: std::collections::BTreeMap<String, crate::ranking::Rule>,
 }
 impl Project {

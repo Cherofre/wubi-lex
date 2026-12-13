@@ -2,6 +2,8 @@
 
 状态规则：`旧版已实现/待验` 表示源码存在；`历史移除` 表示默认运行链不存在；`Rust 待实现`、`自动验证`、`UI 验证`独立记录。未运行的验收不能记为通过。
 
+2026-12-13 Rust 开发版增加「个人与同步」。个人文件按编码、词条及完整编码排序分别合并。iRime 适配已有小鹤方案的 UTF-8 双表，首次迁入只读，日常由电脑生成手机文件。操作和兼容限制见 [Rust 说明](../../rust/README.md#个人与同步)。
+
 2026-12-13 直通支持用户主动启用的跨应用快捷键。由独立线程使用 [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey) 接收组合键，小窗只处理自身输入。仅通过 [ImmDisableIME](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immdisableime) 关闭该线程的 IME。若 [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) 后未取得前台焦点则取消。用户桌面上的物理快捷键、焦点交接和实际启动待验。
 
 2026-12-13 微软分库增加独立短语文件读写、旧短语同码合并及分库预览。验证覆盖旧版默认短语文本、独立 Python 二进制解析、模拟鼠标与工作目录导出，不包含原生 Windows 输入验收。详见 rust/README.md。
@@ -14,6 +16,8 @@
 |---|---|---|---|---|---|
 | 小鹤跨表候选调整 | 新增 | 小鹤文本、项目 JSON、微软 lex | ranking.rs、gui/candidates.rs、delivery.rs、history.rs | 模拟鼠标跨表拖动，保存重开、撤销、单表隔离、lex 逐组回读 | 自动验证通过，Windows 实际候选待验 |
 | 批量词句筛选和恢复 | 新增 | 工作副本与备份 | gui.rs、storage.rs | 清单精确匹配、撤销、同批项目与单表备份校验 | 自动验证通过，原生 UI 待验 |
+| 个人改动与电脑间合并 | 新增 | 工作副本保存、文件传递 | personal.rs、storage.rs、gui/sync.rs | personal.rs 集成测试和 egui 预览 | 已测并发冲突、撤回排序、重放旧文件、新底表与改词删除，双电脑实际操作待验 |
+| iRime 手机词表 | 新增 | 小鹤 flypy_top 和 flypy_user | irime.rs、jobs.rs | 两工作目录导出对照、权重与宏排除 | 已测文件转换，未连接真机，不能删除内置词或保证实际候选位置 |
 | 小鹤直通 | 新增 | 两个内置 Windows 动作 | direct.rs、gui/candidates.rs、gui/hotkey.rs | 同码计数、快捷键冲突及释放、隔离桌面小窗 | 已实现可选全局快捷键，命令确认和取消自动测试通过。隔离桌面用线程活动窗口代替真实前台，启动动作由测试替身接收 |
 | 86/98/091/092/新世纪/小鹤/郑码/表形码多版本目录 | lib/app/lexNetContents.aardio:getTable；dlg/dict/lex.aardio | 36 个真实公共下载文件；名称和版本源自源码目录 | gui.rs 原有词库；resources/manifest.json | 下载解压哈希、名称、记录数、选择导入 | Rust 36 份真实词库已下载并验证；离线目录与导入已实现；点击验收待做 |
 | 本地/网络浏览、下载、更新 | lib/app/lexContents.aardio；lexNetContents.aardio | HTTP index.json、lex.lzma、AppData 工作词库 | storage.rs；gui.rs；tools/fetch_original_resources.py | 下载解压校验，离线错误，工作副本 | 本地导入和浏览已实现；构建下载已验证；GUI 在线更新待实现 |

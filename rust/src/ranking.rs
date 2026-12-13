@@ -91,6 +91,18 @@ pub fn base(project: &Project, selected: Option<usize>) -> Result<Output> {
     }
     let mut entries = flypy::to_wubi(&src);
     drop(src);
+    // Auto-generated three-letter anchors have no source entry of their own.
+    // Do not recreate a shortcut explicitly removed by the user.
+    let deleted: std::collections::HashSet<_> = project
+        .tables
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| selected.is_none_or(|j| *i == j))
+        .flat_map(|(_, t)| &t.entries)
+        .filter(|e| e.deleted && e.code.len() == 3)
+        .map(|e| (&e.code, &e.word))
+        .collect();
+    entries.retain(|e| e.id != 0 || !deleted.contains(&(&e.code, &e.word)));
     entries.sort_by(|a, b| a.code.cmp(&b.code));
     for rows in entries.chunk_by_mut(|a, b| a.code == b.code) {
         let mut weight = 0;

@@ -178,6 +178,7 @@ pub fn prepare(
         let mut p = project.clone();
         if let Some(i) = selected {
             p.rankings.clear();
+            p.personal.clear();
             p.tables = vec![p.tables.get(i).context("选择失效")?.clone()];
         }
         return Ok(vec![(

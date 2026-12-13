@@ -16,6 +16,7 @@ pub struct Store {
     pub root: PathBuf,
     pub project: Project,
     hashes: HashMap<String, String>,
+    imported: Vec<crate::model::Table>,
 }
 #[derive(Clone)]
 pub struct BackupInfo {
@@ -103,6 +104,7 @@ impl Store {
             },
             root,
             hashes: HashMap::new(),
+            imported: vec![],
         })
     }
     pub fn backup_catalog(root: &Path) -> Result<Vec<BackupInfo>> {
@@ -162,7 +164,7 @@ impl Store {
             }
         }
         drop(recovery_guard);
-        store.save()?; // Existing corrupt bytes receive verified unique backups too.
+        store.write_snapshot()?; // Existing corrupt bytes receive verified unique backups too.
         Self::open(&store.root)
     }
     pub fn open(root: &Path) -> Result<Self> {
@@ -180,8 +182,10 @@ impl Store {
                 source_root: String::new(),
                 tables: vec![],
                 rankings: Default::default(),
+                personal: Default::default(),
             },
             hashes: HashMap::new(),
+            imported: vec![],
         };
         let _read_guard = crate::transaction::recover(&store)?;
         let state = store.resolve("project.json")?;
@@ -215,6 +219,8 @@ impl Store {
             }
             store.hashes.insert("project.json".into(), hash(&bytes));
         }
+        crate::personal::validate(&store.project.personal)?;
+        crate::personal::initialize(&mut store.project);
         Ok(store)
     }
     pub fn resolve(&self, relative: &str) -> Result<PathBuf> {
@@ -281,6 +287,7 @@ impl Store {
             e.id = next;
             next += 1;
         }
+        self.imported.push(table.clone());
         self.project.tables.push(table);
         Ok(self.project.tables.len() - 1)
     }
@@ -376,6 +383,18 @@ impl Store {
             .as_array()
             .context("旧项目 tables 不是数组；原文件保持原样")?;
         ensure!(!rows.is_empty(), "旧项目无码表");
+        let mut personal = self.project.personal.clone();
+        if let Some(value) = value.get("personal") {
+            let changes: crate::personal::Profile = serde_json::from_value(value.clone())?;
+            crate::personal::validate(&changes)?;
+            for (key, revision) in changes {
+                ensure!(
+                    personal.get(&key).is_none_or(|local| local == &revision),
+                    "项目个人改动冲突，请先在独立项目中打开后导出个人改动"
+                );
+                personal.insert(key, revision);
+            }
+        }
         let mut rankings = self.project.rankings.clone();
         if let Some(value) = value.get("rankings") {
             let rules: std::collections::BTreeMap<String, crate::ranking::Rule> =
@@ -463,6 +482,8 @@ impl Store {
         file.sync_all()?;
         ensure!(fs::read(original)? == bytes, "旧项目基准校验失败");
         let n = imported.len();
+        self.imported.extend(imported.iter().cloned());
+        self.project.personal = personal;
         self.project.tables.extend(imported);
         self.project.rankings = rankings;
         self.project.source_root = value["source_root"]
@@ -495,6 +516,23 @@ impl Store {
         Ok(self.project.tables.len() - 1)
     }
     pub fn save(&mut self) -> Result<Vec<String>> {
+        let previous = if let Some(expected) = self.hashes.get("project.json") {
+            let bytes = fs::read(self.resolve("project.json")?)?;
+            ensure!(hash(&bytes) == *expected, "文件已外部修改：project.json");
+            serde_json::from_slice(&bytes)?
+        } else {
+            Project::default()
+        };
+        let captured = crate::personal::capture(&self.project, &previous, &self.imported);
+        drop(previous);
+        let original = std::mem::replace(&mut self.project.personal, captured);
+        let result = self.write_snapshot();
+        if result.is_err() {
+            self.project.personal = original;
+        }
+        result
+    }
+    fn write_snapshot(&mut self) -> Result<Vec<String>> {
         // Validate every output before creating the first backup or replacing any file.
         let mut prepared = Vec::new();
         let mut unique_paths = std::collections::HashSet::new();
@@ -546,6 +584,7 @@ impl Store {
         for (name, bytes) in prepared {
             self.hashes.insert(name, hash(&bytes));
         }
+        self.imported.clear();
         Ok(backups)
     }
     pub fn export(&mut self, name: &str, bytes: &[u8]) -> Result<Option<String>> {
@@ -659,7 +698,12 @@ impl Store {
             *table = recovered;
             self.project.assign_ids();
         }
-        if let Err(err) = self.save() {
+        let result = if target == "project.json" {
+            self.write_snapshot()
+        } else {
+            self.save()
+        };
+        if let Err(err) = result {
             self.project = before;
             return Err(err);
         }

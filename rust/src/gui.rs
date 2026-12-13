@@ -2,6 +2,7 @@ mod candidates;
 #[cfg(windows)]
 mod hotkey;
 mod split;
+mod sync;
 use crate::jobs::{self, Job, Outcome, Worker};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Color32, RichText};
@@ -37,6 +38,7 @@ enum Action {
     Restore(String),
 }
 struct App {
+    sync: sync::Pane,
     candidates: candidates::Pane,
     split: Option<split::Dialog>,
     exact: bool,
@@ -283,6 +285,7 @@ impl App {
             error,
             message: String::new(),
             tab: 0,
+            sync: Default::default(),
             candidates: Default::default(),
             split: None,
             exact: false,
@@ -776,7 +779,9 @@ impl App {
         if let Some(done) = finished {
             self.worker = None;
             self.store = done.store;
+            self.sync.reset(None);
             match done.result {
+                Ok(Outcome::SyncPreview(plan)) => self.sync.reset(Some(plan)),
                 Ok(Outcome::Changed(message)) => {
                     self.dirty = true;
                     self.history.reset(true);
@@ -1764,6 +1769,7 @@ impl App {
                     "迁移状态",
                     "候选排序",
                     "直通",
+                    "个人与同步",
                 ]
                 .iter()
                 .enumerate()
@@ -3294,6 +3300,7 @@ impl eframe::App for App {
             1 => self.reverse_ui(ctx),
             4 => self.candidates_ui(ctx),
             5 => self.direct_ui(ctx),
+            6 => self.sync_ui(ctx),
             2 => {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     ui.heading("原有词库与版本");
@@ -3806,6 +3813,8 @@ mod tests {
                     app.candidates_ui(ctx);
                 } else if app.tab == 5 {
                     app.direct_ui(ctx);
+                } else if app.tab == 6 {
+                    app.sync_ui(ctx);
                 }
             });
             texts = output
@@ -3904,6 +3913,47 @@ mod tests {
         assert!(matches!(app.pending, Some(Action::Edit(1))));
         assert_eq!(app.selected, Some(2));
         assert_eq!(app.draft.as_ref().unwrap().word, "待应用");
+    }
+
+    #[test]
+    fn sync_tab_preview_is_read_only_until_confirmed_and_saved() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut a = app(temp.path().into());
+        a.tab = 6;
+        assert!(a.save());
+        let ctx = egui::Context::default();
+        let size = egui::vec2(1080., 680.);
+        let main = run_ui(&mut a, size);
+        assert!(main.iter().any(|t| t.contains("生成手机词表")));
+        let finish = |a: &mut App| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while a.worker.is_some() && Instant::now() < deadline {
+                a.poll_job(&ctx);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(a.worker.is_none() && a.error.is_empty(), "{}", a.error);
+        };
+        let project = temp.path().join("project.json");
+        let original = fs::read(&project).unwrap();
+        fs::write(temp.path().join("flypy_top.txt"), "新词\txx\t8\n").unwrap();
+        a.start_job(Job::SyncPreview(temp.path().into(), true), &ctx);
+        finish(&mut a);
+        let view = run_ui(&mut a, size);
+        assert!(view.iter().any(|t| t.contains("合并预览")));
+        assert!(view.iter().any(|t| t.contains("新词")));
+        assert!(!a.dirty);
+        assert_eq!(a.store.as_ref().unwrap().project.tables.len(), 1);
+        let plan = a.sync.preview.clone().unwrap();
+        a.start_job(Job::SyncApply(plan, Default::default()), &ctx);
+        finish(&mut a);
+        assert!(a.dirty);
+        assert_eq!(a.store.as_ref().unwrap().project.tables.len(), 2);
+        assert_eq!(fs::read(&project).unwrap(), original);
+        a.queue_save(&ctx);
+        finish(&mut a);
+        let reopened = Store::open(temp.path()).unwrap();
+        assert_eq!(reopened.project.rankings["xx"].pin.as_deref(), Some("新词"));
+        assert_eq!(reopened.project.tables[1].entries[0].word, "新词");
     }
 
     #[test]

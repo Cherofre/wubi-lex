@@ -96,6 +96,65 @@ fn run() -> Result<()> {
                     .sum::<usize>()
             );
         }
+        Some(
+            "personal-export" | "personal-preview" | "personal-merge" | "irime-export"
+            | "irime-preview" | "irime-import",
+        ) => {
+            use wubilex_rust::{irime, personal};
+            let command = args[0].as_str();
+            let mut store = Store::open(&PathBuf::from(args.get(1).context("缺少工作根目录")?))?;
+            match command {
+                "personal-export" => println!("{}", personal::export(&mut store)?),
+                "irime-export" => {
+                    anyhow::ensure!(
+                        args.len() == 2 || (args.len() == 3 && args[2] == "--full"),
+                        "irime-export <root> [--full]"
+                    );
+                    println!(
+                        "{}",
+                        serde_json::to_string(&irime::export(&mut store, args.len() == 3)?)?
+                    );
+                }
+                _ => {
+                    let path = PathBuf::from(args.get(2).context("缺少个人 JSON 或旧 iRime 目录")?);
+                    let profile = if command.starts_with("irime") {
+                        irime::seed(&store.project, &path)?
+                    } else {
+                        personal::decode(&fs::read(path)?)?
+                    };
+                    let plan = personal::plan(&store.project, profile)?;
+                    let conflicts: Vec<_> = plan
+                        .conflicts
+                        .iter()
+                        .map(|key| {
+                            serde_json::json!({
+                                "key":key,
+                                "local":store.project.personal[key].value,
+                                "incoming":plan.incoming[key].value
+                            })
+                        })
+                        .collect();
+                    println!(
+                        "{}",
+                        serde_json::json!({"changes":plan.accepted.len(),"conflicts":conflicts,"unchanged":plan.incoming.len()-plan.accepted.len()-plan.conflicts.len()})
+                    );
+                    if !command.ends_with("preview") {
+                        let choices = match args.get(3).map(String::as_str) {
+                            None => Default::default(),
+                            Some(policy @ ("--ours" | "--theirs")) => plan
+                                .conflicts
+                                .iter()
+                                .map(|k| (k.clone(), policy == "--theirs"))
+                                .collect(),
+                            _ => anyhow::bail!("冲突处理请选择 --ours 或 --theirs"),
+                        };
+                        anyhow::ensure!(args.len() <= 4, "参数过多");
+                        plan.apply(&mut store.project, &choices)?;
+                        store.save()?;
+                    }
+                }
+            }
+        }
         Some("deliver") => {
             anyhow::ensure!(args.len() >= 4, "deliver <root> <format> <name> [--skip]");
             let mut store = Store::open(&PathBuf::from(&args[1]))?;
@@ -229,7 +288,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>]\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

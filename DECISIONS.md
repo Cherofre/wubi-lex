@@ -3,6 +3,18 @@
 ## Active Decisions
 - Status: active
 - Date: 2026-12-13
+- Decision: 在保存工作副本时，将词条和标记的变更、完整编码排序和清除排序的记录存入 project.personal。单独导出带 SHA-256 校验的 JSON，按键记录历史版本摘要，分支冲突须明确选择后再合并。用户自行传递文件。
+- Reason: 导入 ID 和本机路径不能跨设备复用，电脑时钟也无法判断两边的编辑先后。保留删除记录可在新底表及旧短语中阻止恢复旧词。
+- Consequences / follow-up: 文件内含明文个人词及删除记录。旧项目只能从现有状态开始识别。同步单位是同码同词与「候选排序」中的完整编码，表内行序和来源分表不传递。无后台上传。
+
+- Status: active
+- Date: 2026-12-13
+- Decision: iRime 适配用户旧小鹤方案。可主动预览并迁入 flypy_top.txt 和 flypy_user.txt，日常向工作目录 exports/irime/ 单向生成 UTF-8 双表。按降序权重表达候选顺序。
+- Reason: 手机方案已引用这两个文本词库。设备内置词库和学习数据库不在写入范围。
+- Consequences / follow-up: 复制到手机前需备份，真机候选和重新部署待验。权重只表达相对顺序，不统计打字次数。
+
+- Status: active
+- Date: 2026-12-13
 - Decision: 用户主动启用后，用 Windows RegisterHotKey 呼出独立小窗。小窗取得焦点后仅匹配 oju、ojs 两个内置动作，须按空格或回车确认。默认关闭，退出时释放，导入宏不能作为执行来源。
 - Reason: 保留普通同码词的输入方式，避免采集其他应用的打字内容。独立线程只关闭本线程的 IME，取消或失焦后清空编码。
 - Consequences / follow-up: 需先按快捷键。隔离桌面测试只验证本地窗口流程，真实前台切换、实际启动和输入法状态另行验收。对应 Windows API 见 docs/migration/features.md。
@@ -15,7 +27,7 @@
 
 - Status: active
 - Date: 2026-12-13
-- Decision: 将跨表排序和单个固顶词按完整编码保存到项目 rankings。小鹤 #固 和表内调序仍按原规则管理。仅合并微软候选应用项目顺序，未调整组保留文件顺序与原权重。
+- Decision: 将跨表排序和单个固顶词按完整编码保存到项目 rankings。小鹤 #固 和表内调序仍按原规则管理。合并微软候选和 iRime 导出应用项目顺序，未调整组保留文件顺序与原权重。
 - Reason: 同码候选可能来自不同表，原行号和导入 ID 均不能稳定标识跨表偏好。按词及重复出现次数匹配，可在重导项目后复用。
 - Consequences / follow-up: 文件顺序和权重均可见。实际微软候选、历史打字次数及特殊短语另验。旧版本不认识 rankings，避免用旧版覆盖新项目。
 

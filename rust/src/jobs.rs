@@ -11,7 +11,15 @@ use std::{
 use wubilex_rust::{
     delivery, editor, flypy, formats, history::Edit, installation, lex, storage::Store,
 };
+use wubilex_rust::{irime, personal};
 pub enum Job {
+    PersonalExport,
+    MobileExport(bool),
+    SyncPreview(PathBuf, bool),
+    SyncApply(
+        Arc<personal::Plan>,
+        std::collections::BTreeMap<String, bool>,
+    ),
     Import(Vec<PathBuf>, bool),
     Directory(PathBuf),
     Merge(PathBuf, bool),
@@ -30,6 +38,7 @@ pub enum Job {
     BackupPreview(String),
 }
 pub enum Outcome {
+    SyncPreview(Arc<personal::Plan>),
     Changed(String),
     Saved(usize),
     Reloaded,
@@ -86,6 +95,35 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                     .as_mut()
                     .ok_or_else(|| anyhow::anyhow!("项目无法打开；请选择完整快照恢复"))?;
                 match job {
+                    Job::PersonalExport => Ok(Outcome::Exported(format!(
+                        "个人文件已写入 {}",
+                        personal::export(s)?
+                    ))),
+                    Job::MobileExport(full) => {
+                        Ok(Outcome::Exported(irime::export(s, full)?.summary()))
+                    }
+                    Job::SyncPreview(path, mobile) => {
+                        let data = if mobile {
+                            irime::seed(&s.project, &path)?
+                        } else {
+                            personal::decode(&std::fs::read(path)?)?
+                        };
+                        let plan = personal::plan(&s.project, data)?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
+                        Ok(Outcome::SyncPreview(Arc::new(plan)))
+                    }
+                    Job::SyncApply(plan, choices) => {
+                        let mut next = s.project.clone();
+                        plan.apply(&mut next, &choices)?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消合并");
+                        if next == s.project {
+                            return Ok(Outcome::Exported("已是最新，没有改动".into()));
+                        }
+                        s.project = next;
+                        Ok(Outcome::Changed(
+                            "已合并到工作副本。请检查后保存，或重新加载放弃本次合并".into(),
+                        ))
+                    }
                     Job::BackupPreview(_) => unreachable!(),
                     Job::Import(paths, gbk) => {
                         let before = s.project.clone();

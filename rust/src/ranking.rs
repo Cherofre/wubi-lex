@@ -5,7 +5,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Rule {
@@ -65,6 +65,46 @@ pub fn build(project: &Project, selected: Option<usize>) -> Result<Output> {
     }
     Ok(output)
 }
+// A rename can leave a tombstone only in the personal profile. Keep these
+// out of generated shortcuts and historical phrases, including on the sender.
+pub(crate) fn removed(project: &Project, selected: Option<usize>) -> HashSet<(&str, &str)> {
+    let mut removed: HashSet<_> = project
+        .tables
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| selected.is_none_or(|j| *i == j))
+        .flat_map(|(_, t)| &t.entries)
+        .filter(|e| e.deleted)
+        .map(|e| (e.code.as_str(), e.word.as_str()))
+        .collect();
+    if selected.is_none() {
+        removed.extend(project.personal.iter().filter_map(|(key, rev)| {
+            if matches!(
+                rev.value,
+                crate::personal::Value::Word { deleted: true, .. }
+            ) {
+                key.split_once('\t')
+            } else {
+                None
+            }
+        }));
+    }
+    // One deleted copy must not hide a still-enabled copy in another table.
+    if !removed.is_empty() {
+        for (_, t) in project
+            .tables
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| selected.is_none_or(|j| j == *i))
+        {
+            for row in t.entries.iter().filter(|e| !e.deleted) {
+                removed.remove(&(row.code.as_str(), row.word.as_str()));
+            }
+        }
+    }
+    removed
+}
+
 pub fn base(project: &Project, selected: Option<usize>) -> Result<Output> {
     ensure!(
         selected.is_none_or(|i| i < project.tables.len()),
@@ -89,22 +129,35 @@ pub fn base(project: &Project, selected: Option<usize>) -> Result<Output> {
         });
         src.tables.push(table);
     }
-    let mut entries = flypy::to_wubi(&src);
-    drop(src);
-    // Auto-generated three-letter anchors have no source entry of their own.
-    // Do not recreate a shortcut explicitly removed by the user.
-    let deleted: std::collections::HashSet<_> = project
+    // Collect flags before Flypy-to-lex deduplication drops source metadata.
+    // Match the complete code, never the automatically generated prefix.
+    let fixed: HashSet<_> = src
         .tables
         .iter()
-        .enumerate()
-        .filter(|(i, _)| selected.is_none_or(|j| *i == j))
-        .flat_map(|(_, t)| &t.entries)
-        .filter(|e| e.deleted && e.code.len() == 3)
-        .map(|e| (&e.code, &e.word))
+        .filter(|t| t.format == "flypy")
+        .flat_map(|t| &t.entries)
+        .filter(|e| e.fixed)
+        .map(|e| (e.code.as_str(), e.word.as_str()))
         .collect();
-    entries.retain(|e| e.id != 0 || !deleted.contains(&(&e.code, &e.word)));
+    let mut entries = flypy::to_wubi(&src);
+    let deleted = removed(project, selected);
+    entries.retain(|e| {
+        e.id != 0 || e.code.len() != 3 || !deleted.contains(&(e.code.as_str(), e.word.as_str()))
+    });
     entries.sort_by(|a, b| a.code.cmp(&b.code));
     for rows in entries.chunk_by_mut(|a, b| a.code == b.code) {
+        let is_fixed = |e: &Entry| fixed.contains(&(e.code.as_str(), e.word.as_str()));
+        if rows.len() > 1 && rows.iter().any(is_fixed) {
+            // Stable within each class. Explicit project rules are applied last.
+            rows.sort_by_key(|e| !is_fixed(e));
+            for (i, row) in rows.iter_mut().enumerate() {
+                row.weight = Some(
+                    u16::try_from(i)
+                        .map_err(|_| anyhow::anyhow!("该编码的候选数量超过权重上限"))?,
+                );
+            }
+            continue;
+        }
         let mut weight = 0;
         for row in rows {
             weight = lex::next_weight(weight, row.weight)?;

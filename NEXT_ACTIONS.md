@@ -2,13 +2,14 @@
 
 ## Now
 - [ ] 在用户屏幕验收统一编辑器的分表展开、滚动、窄窗与显示缩放，以及 Direct3D 12 下长时间使用的闪白情况。本次便携预览包已生成，后续新增打包仍需用户明确要求。
-- [ ] 用户下次主动安装校正方案时核对结果框、zmb 和 ibd 的 Windows 实际首选，对照表内词序、完整编码名次与 Windows 实际候选，继续核对短语位置和日期变量。真实安装和候选验收另行授权，开发测试继续使用临时目标。
+- [ ] 用户下次主动安装时核对结果框、zmb 和 ibd 的三码首选及 uijm、vidc、mwvz 的四码固顶，对照表内词序、完整编码名次与 Windows 实际候选，继续核对短语位置和日期变量。真实安装和候选验收另行授权，开发测试继续使用临时目标。
 - [ ] 验收「移出」确认与完整快照恢复，继续核对多次安装时的短语来源。用户选择纯码表，保留直通原文，暂停扩展启动功能。
 - [ ] 在两台电脑核对个人文件往返、冲突选择和升级底表。在旧手机词表有备份的前提下验收 iRime 部署、重码及删除边界。
 - [ ] 继续原版资源版本核对、旧格式、工具、统计和事务清理，范围见功能矩阵与下方历史。
 
 ## Handoff Notes
-- Start here: 三码校正见 rust/src/shortcuts.rs、rust/src/gui/candidates.rs 与 rust/README.md。开发版为 rust/target/debug/WubiLex-简码校正版.exe，先前便携包没有校正按钮。原方案和安装记录需保留。
+- Start here: 优先使用 rust/target/debug/WubiLex-固顶修正版.exe。固定词合并、旧短语追溯见 ranking.rs 与 installation.rs。详见 rust/README.md「系统安装与还原」。
+- Prior build: 三码校正见 rust/src/shortcuts.rs、rust/src/gui/candidates.rs 与 rust/README.md。开发版为 rust/target/debug/WubiLex-简码校正版.exe，先前便携包没有校正按钮。原方案和安装记录需保留。
 - Prior release: 从 codex/xhyx-manager 的 rust/README.md「备份与同步」「系统安装与还原」开始。最新便携包位置见 rust/target/latest-package.txt。本机快捷方式在 dist 目录，保留原工作目录和安装备份。不要清理 target。
 - Do not redo: 已完成多方案隔离、整套联合安装适配、四目标演练、个人文件合并、iRime 双表迁移及直通快捷键。Aardio 默认入口不变。
 - Verify next: 核对真实安装完成后的提示、用户屏幕表现、另一台电脑的词库安装与 iRime 部署。发布验证只使用临时安装目标。

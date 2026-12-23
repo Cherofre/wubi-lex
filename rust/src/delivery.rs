@@ -72,18 +72,10 @@ pub(crate) fn split_existing(
     let original = existing.rows.len();
     if original > 0 {
         // A phrase from an older backup must not restore a user deletion.
-        let removed: HashSet<_> = project
-            .tables
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| selected.is_none_or(|j| j == *i))
-            .flat_map(|(_, t)| t.entries.iter())
-            .filter(|e| e.deleted)
-            .map(|e| (&e.code, &e.word))
-            .collect();
+        let removed = crate::ranking::removed(project, selected);
         existing
             .rows
-            .retain(|p| !removed.contains(&(&p.code, &p.word)));
+            .retain(|p| !removed.contains(&(p.code.as_str(), p.word.as_str())));
     }
     let suppressed = original - existing.rows.len();
     let mut split = phrase::split(output, existing)?;

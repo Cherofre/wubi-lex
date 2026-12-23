@@ -163,3 +163,94 @@ fn identical_lex_records_keep_occurrences() {
         ["甲", "乙", "甲"]
     );
 }
+
+#[test]
+fn flypy_fixed_survives_cross_table_merge_and_respects_explicit_rules() {
+    let mut extra = table(
+        "全码词",
+        &[
+            ("uijm", "时间"),
+            ("mwvz", "每周"),
+            ("uijm", "时间"),
+            ("uijm", "另词"),
+            ("uijm", "已删"),
+        ],
+    );
+    for e in &mut extra.entries {
+        e.fixed = true;
+    }
+    extra.entries.last_mut().unwrap().deleted = true;
+    let mut p = Project {
+        tables: vec![
+            table(
+                "首选字词",
+                &[("uijm", "实践"), ("uijx", "邻词"), ("mwvz", "美洲")],
+            ),
+            table("次选字词", &[("uijm", "时间")]),
+            extra,
+        ],
+        ..Default::default()
+    };
+    p.assign_ids();
+    let saved = p.tables.clone();
+    let out = delivery::preview_split(&p, None, None).unwrap();
+    let main = lex::read(&lex::write(&out.main).unwrap()).unwrap();
+    assert_eq!(
+        main.iter()
+            .filter(|e| e.code == "uijm")
+            .map(|e| (e.word.as_str(), e.weight))
+            .collect::<Vec<_>>(),
+        [("时间", Some(0)), ("另词", Some(1)), ("实践", Some(2))]
+    );
+    assert!(main.iter().any(|e| e.code == "uij" && e.word == "实践"));
+    assert_eq!(
+        out.phrases
+            .iter()
+            .filter(|e| e.code == "mwvz")
+            .map(|e| (e.word.as_str(), e.position))
+            .collect::<Vec<_>>(),
+        [("每周", 1), ("美洲", 2)]
+    );
+    p.rankings.insert(
+        "uijm".into(),
+        Rule {
+            order: vec!["实践".into()],
+            pin: None,
+        },
+    );
+    p.rankings.insert(
+        "mwvz".into(),
+        Rule {
+            order: vec![],
+            pin: Some("美洲".into()),
+        },
+    );
+    let forced = delivery::preview_split(&p, None, None).unwrap();
+    assert_eq!(
+        forced.main.iter().find(|e| e.code == "uijm").unwrap().word,
+        "实践"
+    );
+    assert_eq!(
+        forced
+            .phrases
+            .iter()
+            .find(|e| e.code == "mwvz")
+            .unwrap()
+            .word,
+        "美洲"
+    );
+    assert_eq!(p.tables, saved);
+}
+
+#[test]
+fn deleted_copy_does_not_hide_an_enabled_duplicate() {
+    let mut disabled = table("用户", &[("abc", "旧词")]);
+    disabled.entries[0].deleted = true;
+    let p = Project {
+        tables: vec![disabled, table("首选字词", &[("abc", "旧词")])],
+        ..Default::default()
+    };
+    let out = delivery::preview(&p, None).unwrap();
+    assert_eq!(out.entries.len(), 1);
+    assert_eq!(out.entries[0].word, "旧词");
+}

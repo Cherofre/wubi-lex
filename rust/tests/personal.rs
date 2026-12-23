@@ -152,6 +152,10 @@ fn rename_tombstones_even_without_base_and_suppresses_old_phrases() {
     let mut t = Store::open(b.path()).unwrap();
     let old = b.path().join("phrases.txt");
     fs::write(&old, "bb=1,旧\n").unwrap();
+    // The sender no longer has an entry row for the old key after a rename.
+    let sender = wubilex_rust::delivery::preview_split(&s.project, None, Some(&old)).unwrap();
+    assert_eq!(sender.report.suppressed, 1);
+    assert!(!sender.phrases.iter().any(|e| e.word == "旧"));
     let split = wubilex_rust::delivery::preview_split(&t.project, None, Some(&old)).unwrap();
     assert_eq!(split.report.suppressed, 1);
     assert!(

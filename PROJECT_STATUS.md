@@ -2,15 +2,16 @@
 
 ## Current Snapshot
 - Last Updated: 2026-12-23
-- Phase: 恢复自动生成的三码首选，支持预览、按组应用和校正副本
+- Phase: 已安装码表核对、同码固顶修复与可选的历史短语追溯
 - Superpowers Phase: verification
 - Branch: codex/xhyx-manager
 - Goal: 以独立工作副本维护小鹤音形码表，合并导出微软五笔，保留旧 Aardio 入口。
-- Current Focus: 对照小鹤小词库的明确简码，修正四码字母顺序被当作三码首选的问题。保留手工偏好并避免替换系统文件。
+- Current Focus: 微软合并优先小鹤 #固，再应用手工排序。预览可在普通合并与追溯连续历史备份之间切换。
 - Superpowers Spec: docs/migration/architecture.md
 - Superpowers Plan: docs/migration/features.md and NEXT_ACTIONS.md
-- Current Task: 已生成独立校正方案与对照文本。原项目、词库与短语文件哈希未变。待用户主动安装并验收 Windows 实际首选。未重新打包或推送。
-- Latest Review: 2026-12-23 Rust 111 项测试通过，Clippy 全目标 -D warnings 通过。Python unittest 24 项通过、2 项跳过。已核对预览弹窗、独立方案入口、主词库和用户短语分库结果、对照文本、旧备份及四目标副本演练。表内行序变更需传整套方案。
+- Current Task: 已核对用户安装的三码校正版主词库及短语。新版仅在本地构建，未重新安装、打包或推送。保留原方案、全部真实备份与本机核对报告。
+- Latest Review: 2026-12-23 Rust 共 114 项通过，Clippy 全目标 -D warnings 通过。Python unittest 24 项通过、2 项跳过。核对当前方案所有可安装词条，普通预览无增删，对照多次安装前原件检查可选排除项。两种安装预览均通过四目标副本演练。Windows 实际键入和授权仍待用户验收。
+- Earlier Review: 2026-12-23 Rust 111 项测试通过，Clippy 全目标 -D warnings 通过。Python unittest 24 项通过、2 项跳过。已核对预览弹窗、独立方案入口、主词库和用户短语分库结果、对照文本、旧备份及四目标副本演练。表内行序变更需传整套方案。
 - Earlier Review: 2026-12-14 02:04 +08:00。cargo fmt --check、cargo test --locked -- --include-ignored --test-threads=1（109 项通过）、Clippy 全目标 -D warnings、开发和发布构建通过，Python unittest 24 项通过、2 项跳过。tools.package_rust 与 tools.verify_package 通过，验证记录在 rust/target/portable-validation.json。dist/WubiLex-Rust-0.3.0-preview-20261214-020219-689adbfb.zip 的 SHA256 为 017ad3fa2cfe8a7bef6ade0f6b35cd5b98f273bf2b7ca07512573705cdc40d69，36 个公共词库，空工作目录。已用包内程序在临时目录核对整套导入、个人重复合并、两套手机输出回读和原项目与系统文件哈希。真实系统授权后的提示和 iRime 真机候选未验收。
 
 ## Resume Here

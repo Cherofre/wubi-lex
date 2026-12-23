@@ -1926,6 +1926,7 @@ impl App {
             && let Some((path, plan)) = &self.install_plan
         {
             let mut run = false;
+            let mut trace_history = None;
             let mut rebuild = false;
             let mut install = false;
             let mut restore = false;
@@ -1942,7 +1943,15 @@ impl App {
                     ui.heading("整套方案 · 主词库与用户短语");
                     if let Some(p)=&plan.phrases{
                         ui.label(format!("主词库 {} 条   ·   短语 {} 条（含保留的旧短语 {} 条）",plan.records,p.records,p.retained));
-                        if p.retired>0 {ui.label(format!("上次安装新增的 {} 条短语已不在本方案，本次不再合并。",p.retired));}
+                        if p.retired>0 {ui.label(format!("本次不再合并历史方案生成的 {} 条短语，详见计划目录 retired-phrases.json。",p.retired));}
+                        if let Some(n) = p.history_steps {
+                            if n==0{warn_note(ui,"没有唯一可核对的安装记录，保留现有短语。");}
+                            else {ui.label(format!("已核对 {n} 次连续安装的短语备份。"));}
+                            if ui.add_enabled(clean,egui::Button::new("返回普通预览")).clicked(){trace_history=Some(None);}
+                        }else if ui.add_enabled(clean,egui::Button::new("追溯旧方案短语并重新预览"))
+                            .on_hover_text("对照本工作目录连续安装的原件备份，排除旧方案生成、当前方案已不用的短语。仅预览，不写系统。").clicked(){
+                            trace_history=Some(Some(self.library.home.clone()));
+                        }
                     }
                     else{ui.label(format!("主词库 {} 条，不改用户短语。",plan.records));}
                     ui.label(format!("直通宏、长码和特殊编码共 {} 条不写入微软五笔，原方案保留。详情见 incompatible.json。",plan.incompatible));
@@ -1965,7 +1974,10 @@ impl App {
                 weak_note(ui,"安装后请注销并重新登录。要还原，请在「工具」中打开此计划。");
             });
             let path = path.clone();
-            if run {
+            if let Some(home) = trace_history {
+                self.install_open = false;
+                self.start_job(Job::SchemePreview(home), ctx);
+            } else if run {
                 self.start_job(Job::Rehearse(path), ctx);
             } else if rebuild {
                 self.start_job(
@@ -2041,7 +2053,7 @@ impl App {
                         .on_disabled_hover_text("请先导入词条并保存方案")
                         .clicked()
                     {
-                        self.start_job(Job::SchemePreview, ctx);
+                        self.start_job(Job::SchemePreview(None), ctx);
                     }
                     if ui
                         .add_enabled(
@@ -2186,7 +2198,7 @@ impl App {
                         .clicked()
                     {
                         ui.close();
-                        self.start_job(Job::SchemePreview, ctx);
+                        self.start_job(Job::SchemePreview(None), ctx);
                     }
                     if ui.button("高级 · 仅安装主词库…").clicked() {
                         ui.close();

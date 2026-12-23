@@ -15,7 +15,7 @@ use wubilex_rust::{irime, personal};
 pub enum Job {
     Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
     Detach(String),
-    SchemePreview,
+    SchemePreview(Option<PathBuf>),
     Shortcuts(PathBuf),
     SchemeExport,
     PersonalExport,
@@ -124,14 +124,15 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         *status.lock().unwrap() = "正在核对小鹤三码首选".into();
                         Ok(Outcome::Shortcuts(wubilex_rust::shortcuts::preview(&s.project, &path)?))
                     }
-                    Job::SchemePreview => {
+                    Job::SchemePreview(home) => {
                         *status.lock().unwrap() =
                             "合并全部分表和旧短语，备份安装目标并演练回滚".into();
-                        let (path, plan) = installation::prepare_scheme(
+                        let (path, plan) = installation::prepare_with_history(
                             s,
                             &installation::windows_targets(),
                             &installation::user_phrase_targets()?,
                             true,
+                            home.as_deref(),
                         )?;
                         ensure!(!stop.load(Ordering::Relaxed), "已取消预览");
                         installation::exercise(s, &path)?;

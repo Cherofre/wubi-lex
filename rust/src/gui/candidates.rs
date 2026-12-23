@@ -58,6 +58,7 @@ struct Index {
     rows: Vec<Entry>,
     groups: Vec<std::ops::Range<usize>>,
     sources: HashMap<u64, usize>,
+    fixed: HashSet<(String, String)>,
     excluded: usize,
     commands: usize,
 }
@@ -84,6 +85,14 @@ impl Index {
             rows: output.entries,
             groups,
             sources,
+            fixed: p
+                .tables
+                .iter()
+                .filter(|t| t.format == "flypy")
+                .flat_map(|t| &t.entries)
+                .filter(|e| !e.deleted && e.fixed)
+                .map(|e| (e.code.clone(), e.word.clone()))
+                .collect(),
             excluded: output.excluded.len(),
             commands: output
                 .excluded
@@ -273,7 +282,7 @@ impl App {
             });
             weak_note(
                 ui,
-                "名次按合并 lex 的文件顺序显示。权重是词库字段，实际输入次数未知。单表导出不应用这里的调整。",
+                "同码默认优先小鹤 #固，手动调序和固顶优先。权重不代表打字次数。单表导出不应用这里的调整。",
             );
             ui.separator();
             let Ok(i) = index.groups.binary_search_by(|r| index.rows[r.start].code.cmp(&code)) else {
@@ -356,7 +365,9 @@ impl App {
                             });
                         });
                         row.col(|ui| {
-                            let word = if frozen { format!("{} · 固顶", e.word) } else { e.word.clone() };
+                            let word = if frozen { format!("{} · 固顶", e.word) }
+                            else if !index.fixed.is_empty() && index.fixed.contains(&(e.code.clone(),e.word.clone())) {format!("{} · #固",e.word)}
+                            else { e.word.clone() };
                             ui.add(egui::Label::new(RichText::new(word).strong()).truncate()).on_hover_text(&e.word);
                         });
                         row.col(|ui| {

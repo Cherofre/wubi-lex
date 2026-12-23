@@ -23,6 +23,8 @@ pub struct PhraseCandidate {
     pub retained: usize,
     #[serde(default)]
     pub retired: usize,
+    #[serde(default)]
+    pub history_steps: Option<usize>,
 }
 #[derive(Serialize, Deserialize)]
 pub struct Plan {
@@ -76,23 +78,17 @@ pub fn user_phrase_targets() -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-/// A byte-identical previous installation contains both user phrases and our
-/// own generated rows. Only the former belong in the next merge. Never infer
-/// ownership from a matching code, a rehearsal or an edited system file.
-fn previous_user_rows(
-    store: &Store,
-    users: &[PathBuf],
-    old: &[Vec<u8>],
-) -> Result<Option<phrase::Existing>> {
-    let Some(first) = old.first() else {
-        return Ok(None);
-    };
+// Index only completed installations whose journals bind the plan to the
+// same Windows targets. Unverified previews never establish phrase ownership.
+struct Link {
+    originals: Vec<(PathBuf, String)>,
+}
+type History = std::collections::HashMap<String, Option<Link>>;
+fn index_history(store: &Store, users: &[PathBuf], history: &mut History) -> Result<()> {
     let folder = store.resolve("installation-sandbox")?;
-    if !folder.try_exists()? || old.iter().any(|b| b != first) {
-        return Ok(None);
+    if !folder.try_exists()? {
+        return Ok(());
     }
-    let live_hash = hash(first);
-    let mut baseline = None;
     for item in fs::read_dir(folder)? {
         let item = item?;
         let id = item.file_name().to_string_lossy().into_owned();
@@ -120,7 +116,7 @@ fn previous_user_rows(
         }
         let plan: Plan = serde_json::from_slice(&bytes)?;
         let Some(p) = &plan.phrases else { continue };
-        if p.sha256 != live_hash || plan.id != id {
+        if plan.id != id {
             continue;
         }
         plan.validate_layout()?;
@@ -136,26 +132,80 @@ fn previous_user_rows(
         {
             continue;
         }
-        // More than one matching history is ambiguous. Keep all live rows.
-        if baseline.is_some() {
-            return Ok(None);
-        }
+        let mut originals = vec![];
         for (i, t) in targets.iter().enumerate() {
             ensure!(
                 t.snapshot == format!("{base}/original/{}.lex", p.first_target + i),
                 "原短语备份路径无效"
             );
-            let bytes = fs::read(store.resolve(&t.snapshot)?)?;
-            ensure!(hash(&bytes) == t.sha256, "原短语备份校验失败，请先核对");
-            let original = phrase::read(&bytes)?;
-            if let Some(prev) = &baseline {
-                let prev: &phrase::Existing = prev;
-                ensure!(prev.rows == original.rows, "原短语备份不一致，请先核对");
-            }
-            baseline = Some(original);
+            originals.push((store.resolve(&t.snapshot)?, t.sha256.clone()));
         }
+        history
+            .entry(p.sha256.clone())
+            .and_modify(|link| *link = None)
+            .or_insert(Some(Link { originals }));
     }
-    Ok(baseline)
+    Ok(())
+}
+
+// Follow exact file hashes back through earlier installations only when the
+// user requested the workspace-wide preview. Stop at a modification or gap.
+// If there is a fork or cycle, do not discard any live phrases.
+fn previous_user_rows(
+    store: &Store,
+    users: &[PathBuf],
+    old: &[Vec<u8>],
+    home: Option<&std::path::Path>,
+) -> Result<Option<(phrase::Existing, usize)>> {
+    let Some(first) = old.first() else {
+        return Ok(None);
+    };
+    if old.iter().any(|bytes| bytes != first) {
+        return Ok(None);
+    }
+    let mut history = History::new();
+    if let Some(home) = home {
+        ensure!(home.is_dir(), "请指定已有方案根目录");
+        let root = Store::system_recovery(home)?;
+        let mut member = root.root == store.root;
+        index_history(&root, users, &mut history)?;
+        let (names, archived) = crate::schemes::catalog(&root.root)?;
+        for name in names.into_iter().chain(archived) {
+            let folder = root.resolve(&format!("schemes/{name}"))?;
+            let child = Store::system_recovery(&folder)?;
+            member |= child.root == store.root;
+            index_history(&child, users, &mut history)?;
+        }
+        ensure!(member, "当前方案不在指定方案根目录中");
+    } else {
+        index_history(store, users, &mut history)?;
+    }
+    let mut key = hash(first);
+    let mut visited = std::collections::HashSet::new();
+    let mut baseline = None;
+    while let Some(link) = history.get(&key) {
+        let Some(link) = link else { return Ok(None) };
+        if !visited.insert(key.clone()) {
+            return Ok(None);
+        }
+        let mut prior: Option<phrase::Existing> = None;
+        for (path, expected) in &link.originals {
+            let bytes = fs::read(path)?;
+            ensure!(hash(&bytes) == *expected, "原短语备份校验失败，请先核对");
+            let parsed = phrase::read(&bytes)?;
+            if let Some(prev) = &prior {
+                ensure!(prev.rows == parsed.rows, "原短语备份不一致，请先核对");
+            }
+            prior = Some(parsed);
+        }
+        baseline = prior;
+        let previous = &link.originals[0].1;
+        if home.is_none() || link.originals.iter().any(|(_, s)| s != previous) {
+            break;
+        }
+        key.clone_from(previous);
+    }
+    Ok(baseline.map(|b| (b, visited.len())))
 }
 
 /// Read each user file once. Split and back up exactly the same bytes.
@@ -164,6 +214,16 @@ pub fn prepare_scheme(
     main: &[PathBuf],
     users: &[PathBuf],
     skip: bool,
+) -> Result<(String, Plan)> {
+    prepare_with_history(store, main, users, skip, None)
+}
+
+pub fn prepare_with_history(
+    store: &mut Store,
+    main: &[PathBuf],
+    users: &[PathBuf],
+    skip: bool,
+    history_home: Option<&std::path::Path>,
 ) -> Result<(String, Plan)> {
     let project_sha256 = Some(store.saved_checksum()?);
     ensure!(!main.is_empty(), "未找到微软五笔主词库，请先启用微软五笔");
@@ -184,7 +244,9 @@ pub fn prepare_scheme(
     }
     let mut existing = existing.unwrap_or_default();
     let mut generated = std::collections::HashSet::new();
-    if let Some(mut original) = previous_user_rows(store, users, &old)? {
+    let mut history_steps = history_home.map(|_| 0);
+    if let Some((mut original, depth)) = previous_user_rows(store, users, &old, history_home)? {
+        history_steps = history_home.map(|_| depth);
         let live: std::collections::HashSet<_> =
             existing.rows.iter().map(|r| (&r.code, &r.word)).collect();
         original.rows.retain(|r| live.contains(&(&r.code, &r.word)));
@@ -259,12 +321,21 @@ pub fn prepare_scheme(
             sha256: hash(&bytes),
             records: split.phrases.len(),
             retired: generated.len(),
+            history_steps,
             retained: split
                 .phrases
                 .iter()
                 .filter(|r| !split.is_project_phrase(r))
                 .count(),
         });
+        if !generated.is_empty() {
+            let mut retired = generated.into_iter().collect::<Vec<_>>();
+            retired.sort();
+            writes.push((
+                format!("{base}/retired-phrases.json"),
+                serde_json::to_vec_pretty(&retired)?,
+            ));
+        }
         writes.push((file, bytes));
         for (path, bytes) in users.iter().zip(old) {
             add_target(&mut plan, &mut writes, path, bytes)?;
@@ -594,6 +665,89 @@ mod tests {
         fs::write(&users[0], phrase::write(&changed).unwrap()).unwrap();
         let (retired, rows) = preview(&mut store);
         assert_eq!((retired, rows.len()), (0, 3));
+    }
+    #[test]
+    fn workspace_history_retires_only_generated_phrases_with_contiguous_verified_backups() {
+        use crate::{model::Table, phrase::Phrase};
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let main = [home.join("ChsWubi.lex")];
+        let users = [home.join("phrases.lex")];
+        let personal = Phrase {
+            code: "zz".into(),
+            word: "个人".into(),
+            position: 1,
+        };
+        fs::write(&main[0], lex::write(&[Entry::new("a", "甲")]).unwrap()).unwrap();
+        fs::write(
+            &users[0],
+            phrase::write(std::slice::from_ref(&personal)).unwrap(),
+        )
+        .unwrap();
+        let install_copy = |store: &mut Store, word: &str| {
+            store.project.tables.push(Table {
+                format: "flypy".into(),
+                alias: "首选字词".into(),
+                relative_path: "work/base.txt".into(),
+                entries: vec![Entry::new("a", "甲"), Entry::new("zmb", word)],
+                ..Default::default()
+            });
+            store.project.assign_ids();
+            store.save().unwrap();
+            let (file, plan) = prepare_scheme(store, &main, &users, false).unwrap();
+            fs::write(&users[0], plan.phrase_bytes(store).unwrap().unwrap()).unwrap();
+            let plan_path = store.resolve(&file).unwrap();
+            let journal = plan_path.with_file_name("system-journal.json");
+            fs::write(
+                &journal,
+                serde_json::to_vec(&serde_json::json!({
+                    "phase":"installed","plan_hash":hash(&fs::read(&plan_path).unwrap())
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            (journal, store.resolve(&plan.targets[1].snapshot).unwrap())
+        };
+        let mut base = Store::open(home).unwrap();
+        let (journal, original) = install_copy(&mut base, "自命不凡");
+        let mut next = Store::open(&home.join("schemes/new")).unwrap();
+        install_copy(&mut next, "怎么办");
+        let live = fs::read(&users[0]).unwrap();
+        let ordinary = prepare_scheme(&mut next, &main, &users, false).unwrap().1;
+        assert_eq!(ordinary.phrases.unwrap().retired, 0);
+        let preview = |s: &mut Store| prepare_with_history(s, &main, &users, false, Some(home));
+        let (file, plan) = preview(&mut next).unwrap();
+        let data = phrase::read(&plan.phrase_bytes(&next).unwrap().unwrap()).unwrap();
+        let info = plan.phrases.unwrap();
+        assert_eq!((info.history_steps, info.retired), (Some(2), 1));
+        assert!(data.rows.contains(&personal));
+        assert!(data.rows.iter().any(|r| r.word == "怎么办"));
+        assert!(!data.rows.iter().any(|r| r.word == "自命不凡"));
+        let retired = next
+            .resolve(&file)
+            .unwrap()
+            .with_file_name("retired-phrases.json");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&fs::read(retired).unwrap()).unwrap(),
+            serde_json::json!([["zmb", "自命不凡"]])
+        );
+        // A gap in history must preserve the earlier record. Corrupt original
+        // bytes on a matching chain must block that preview.
+        fs::write(&original, b"damaged").unwrap();
+        assert!(preview(&mut next).is_err());
+        fs::write(&journal, b"{}").unwrap();
+        let info = preview(&mut next).unwrap().1.phrases.unwrap();
+        assert_eq!((info.history_steps, info.retired), (Some(1), 0));
+        assert_eq!(fs::read(&users[0]).unwrap(), live);
+        let mut rows = phrase::read(&live).unwrap().rows;
+        rows.push(Phrase {
+            code: "za".into(),
+            position: 1,
+            word: "手动添加".into(),
+        });
+        fs::write(&users[0], phrase::write(&rows).unwrap()).unwrap();
+        let info = preview(&mut next).unwrap().1.phrases.unwrap();
+        assert_eq!((info.history_steps, info.retired), (Some(0), 0));
     }
     #[test]
     fn rehearsal_and_failure_never_modify_original_target() {

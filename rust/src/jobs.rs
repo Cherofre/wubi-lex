@@ -16,6 +16,7 @@ pub enum Job {
     Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
     Detach(String),
     SchemePreview,
+    Shortcuts(PathBuf),
     SchemeExport,
     PersonalExport,
     MobileExport(bool),
@@ -43,6 +44,7 @@ pub enum Job {
 }
 pub enum Outcome {
     Switched(Option<String>),
+    Shortcuts(wubilex_rust::shortcuts::Plan),
     SyncPreview(Arc<personal::Plan>),
     Changed(String),
     Saved(usize),
@@ -117,6 +119,10 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         *status.lock().unwrap() = "备份方案并移出分表".into();
                         s.detach_tables(&[path])?;
                         Ok(Outcome::Reloaded)
+                    }
+                    Job::Shortcuts(path) => {
+                        *status.lock().unwrap() = "正在核对小鹤三码首选".into();
+                        Ok(Outcome::Shortcuts(wubilex_rust::shortcuts::preview(&s.project, &path)?))
                     }
                     Job::SchemePreview => {
                         *status.lock().unwrap() =

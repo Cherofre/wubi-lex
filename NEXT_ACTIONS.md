@@ -2,13 +2,14 @@
 
 ## Now
 - [ ] 在用户屏幕验收统一编辑器的分表展开、滚动、窄窗与显示缩放，以及 Direct3D 12 下长时间使用的闪白情况。本次便携预览包已生成，后续新增打包仍需用户明确要求。
-- [ ] 用户下次主动安装时核对结果框和报告，对照新表内词序、完整编码名次与 Windows 实际候选，继续核对短语位置和日期变量。真实安装和候选验收另行授权，开发测试继续使用临时目标。
+- [ ] 用户下次主动安装校正方案时核对结果框、zmb 和 ibd 的 Windows 实际首选，对照表内词序、完整编码名次与 Windows 实际候选，继续核对短语位置和日期变量。真实安装和候选验收另行授权，开发测试继续使用临时目标。
 - [ ] 验收「移出」确认与完整快照恢复，继续核对多次安装时的短语来源。用户选择纯码表，保留直通原文，暂停扩展启动功能。
 - [ ] 在两台电脑核对个人文件往返、冲突选择和升级底表。在旧手机词表有备份的前提下验收 iRime 部署、重码及删除边界。
 - [ ] 继续原版资源版本核对、旧格式、工具、统计和事务清理，范围见功能矩阵与下方历史。
 
 ## Handoff Notes
-- Start here: 从 codex/xhyx-manager 的 rust/README.md「备份与同步」「系统安装与还原」开始。最新便携包位置见 rust/target/latest-package.txt。本机快捷方式在 dist 目录，保留原工作目录和安装备份。不要清理 target。
+- Start here: 三码校正见 rust/src/shortcuts.rs、rust/src/gui/candidates.rs 与 rust/README.md。开发版为 rust/target/debug/WubiLex-简码校正版.exe，先前便携包没有校正按钮。原方案和安装记录需保留。
+- Prior release: 从 codex/xhyx-manager 的 rust/README.md「备份与同步」「系统安装与还原」开始。最新便携包位置见 rust/target/latest-package.txt。本机快捷方式在 dist 目录，保留原工作目录和安装备份。不要清理 target。
 - Do not redo: 已完成多方案隔离、整套联合安装适配、四目标演练、个人文件合并、iRime 双表迁移及直通快捷键。Aardio 默认入口不变。
 - Verify next: 核对真实安装完成后的提示、用户屏幕表现、另一台电脑的词库安装与 iRime 部署。发布验证只使用临时安装目标。
 - Do not claim: 用户已有真实成功报告。本次开发未重新安装或还原，未验收用户屏幕持续表现及手机候选。无自动云同步。
@@ -62,7 +63,7 @@
 - [ ] Import `I:\AI\Vibe Coding\flypy-table-manager\local-data\active`, generate a temp `.lex`, then parse it with `python tools\lex_probe.py <temp.lex> --prefix ymy --prefix hhh`.
 - [ ] Only after manual confirmation, test “安装到系统码表” through the existing WubiLex install flow.
 
-## Handoff Notes
+## Historical handoff (2026-11-23)
 - Start here: `I:\AI\Vibe Coding\wubi-lex-xhyx` on branch `codex/xhyx-manager`.
 - Start here (current Rust): `docs/migration/editor-audit.md`, `system-installation.md`; implementation in `rust/src/gui.rs`, `editor.rs`, `installation.rs`, `system_install.rs` / `system_install.ps1`. Current package path in `rust/target/latest-package.txt`.
 - 2026-11-23：从 `DECISIONS.md` 的 GitHub 调研条目接续可复用组件核查。避免重复实现简繁映射，微软拼音短语工具只作协议对照，五笔短语兼容性仍需验证。

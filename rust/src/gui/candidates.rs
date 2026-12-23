@@ -151,6 +151,8 @@ impl App {
         Ok(())
     }
     pub(super) fn candidates_ui(&mut self, ctx: &egui::Context) {
+        let can_correct = !self.pending_edit() && !self.workspace_dialog_open();
+        let mut preview_shortcuts = false;
         let Some(store) = &self.store else {
             return;
         };
@@ -262,6 +264,10 @@ impl App {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("微软五笔 · 合并候选");
+                if p.tables.iter().any(|t| t.format=="flypy" && t.alias.contains("首选字词")) {
+                    preview_shortcuts = ui.add_enabled(can_correct,egui::Button::new("校正三码首选…"))
+                        .on_hover_text("参考内置小鹤音形小词库，逐组预览自动简码的首选差异").clicked();
+                }
                 ui.label(format!("{} 条可导出", index.rows.len()));
                 weak_note(ui, &format!("排除 {} 条，含 {} 条宏", index.excluded, index.commands));
             });
@@ -275,6 +281,9 @@ impl App {
                 return;
             };
             let mut rows = index.rows[index.groups[i].clone()].to_vec();
+            if rows[0].id == 0 && code.len() == 3 {
+                weak_note(ui, "自动简码取自同前三码的四码词。可点「校正三码首选」核对，也可在码表编辑里调整表内词序。");
+            }
             let old = p.rankings.get(&code);
             let mut rule = old.cloned().unwrap_or_default();
             if let Err(e) = rule.apply(&mut rows) {
@@ -417,6 +426,13 @@ impl App {
                 }
             }
         });
+        if preview_shortcuts {
+            self.start_job(
+                Job::Shortcuts(self.resources.join("lex/xhyx.lex.lzma")),
+                ctx,
+            );
+            return;
+        }
         if let Some(rule) = change
             && let Err(e) = self.change_rule(code.clone(), rule)
         {
@@ -596,4 +612,144 @@ impl App {
             self.direct_code = code.into();
         }
     }
+}
+
+impl App {
+    pub(super) fn shortcut_dialog(&mut self, ctx: &egui::Context) {
+        let Some(plan) = &mut self.shortcut_plan else {
+            return;
+        };
+        let (apply, close) = egui::Modal::new(egui::Id::new("flypy_shortcut_review"))
+            .show(ctx, |ui| {
+                shortcut_review(ui, plan, &mut self.shortcut_filter)
+            })
+            .inner;
+        if apply {
+            let count = plan.rows.iter().filter(|s| s.selected).count();
+            let result = plan.edit().and_then(|edit| {
+                edit.apply_forward(&mut self.store.as_mut().context("项目不可用")?.project)?;
+                self.history.record(edit);
+                Ok(())
+            });
+            match result {
+                Ok(()) => {
+                    self.dirty = true;
+                    self.refresh();
+                    self.message =
+                        format!("已校正 {count} 组三码首选，可撤销。请保存方案后重新安装。");
+                }
+                Err(e) => self.error = e.to_string(),
+            }
+        }
+        if apply || close {
+            self.shortcut_plan = None;
+        }
+    }
+}
+
+fn shortcut_review(
+    ui: &mut egui::Ui,
+    plan: &mut wubilex_rust::shortcuts::Plan,
+    filter: &mut String,
+) -> (bool, bool) {
+    ui.set_width(690.);
+    ui.heading("校正三码首选");
+    weak_note(
+        ui,
+        "对照内置「小鹤音形（小词库）」，仅调整「首选字词」中的四码行序。已有三码、个人设置和非字母顺序的组会跳过。",
+    );
+    ui.add_space(6.);
+    if plan.rows.is_empty() {
+        ui.label("没有发现可安全校正的三码首选。");
+        return (false, ui.button("关闭").clicked());
+    }
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(filter)
+                .hint_text("查三码、全码或词条")
+                .desired_width(200.),
+        );
+        for (label, value) in [("全部勾选", true), ("全部取消", false)] {
+            if ui.button(label).clicked() {
+                for row in &mut plan.rows {
+                    row.selected = value;
+                }
+            }
+        }
+    });
+    let query = filter.trim().to_ascii_lowercase();
+    let shown: Vec<usize> = plan
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            (s.full_code.starts_with(&query)
+                || s.current.contains(&query)
+                || s.preferred.contains(&query))
+            .then_some(i)
+        })
+        .collect();
+    ui.horizontal(|ui| {
+        ui.label(format!("匹配 {} / {} 组", shown.len(), plan.rows.len()));
+        if ui.button("只勾选匹配项").clicked() {
+            for row in &mut plan.rows {
+                row.selected = false;
+            }
+            for &i in &shown {
+                plan.rows[i].selected = true;
+            }
+        }
+        weak_note(ui, "搜索不会自动取消其他勾选。");
+    });
+    let height = (ui.ctx().content_rect().height() * 0.46).min(425.);
+    TableBuilder::new(ui)
+        .id_salt(("shortcuts", &query))
+        .striped(true)
+        .min_scrolled_height(height)
+        .max_scroll_height(height)
+        .column(Column::exact(42.))
+        .column(Column::exact(70.))
+        .column(Column::remainder().clip(true))
+        .column(Column::remainder().clip(true))
+        .column(Column::exact(92.))
+        .header(26., |mut row| {
+            for label in ["应用", "三码", "当前首选", "建议首选", "建议词全码"] {
+                row.col(|ui| {
+                    ui.strong(label);
+                });
+            }
+        })
+        .body(|body| {
+            body.rows(28., shown.len(), |mut row| {
+                let s = &mut plan.rows[shown[row.index()]];
+                row.col(|ui| {
+                    ui.checkbox(&mut s.selected, "");
+                });
+                row.col(|ui| {
+                    ui.monospace(&s.code);
+                });
+                row.col(|ui| {
+                    ui.add(egui::Label::new(&s.current).truncate())
+                        .on_hover_text(&s.current);
+                });
+                row.col(|ui| {
+                    ui.add(egui::Label::new(RichText::new(&s.preferred).strong()).truncate())
+                        .on_hover_text(&s.preferred);
+                });
+                row.col(|ui| {
+                    ui.monospace(&s.full_code);
+                });
+            });
+        });
+    ui.separator();
+    let count = plan.rows.iter().filter(|s| s.selected).count();
+    let mut apply = false;
+    let mut close = false;
+    ui.horizontal(|ui| {
+        apply = primary_button(ui, count > 0, &format!("应用勾选的 {count} 组")).clicked();
+        close = ui.button("取消").clicked();
+        weak_note(ui, "可撤销。保存方案并重新安装后在微软五笔生效。");
+    });
+
+    (apply, close)
 }

@@ -46,6 +46,8 @@ struct Notice {
 }
 struct App {
     notice: Option<Notice>,
+    shortcut_plan: Option<wubilex_rust::shortcuts::Plan>,
+    shortcut_filter: String,
     library: schemes::Pane,
     sync: sync::Pane,
     candidates: candidates::Pane,
@@ -292,6 +294,18 @@ impl App {
         if std::env::args_os().any(|s| s == "--sync") {
             app.tab = 6;
         }
+        if app.capture.is_some()
+            && std::env::args_os().any(|s| s == "--capture-shortcuts")
+            && let Some(store) = &app.store
+        {
+            app.tab = 4;
+            app.shortcut_filter = app.code.clone();
+            app.shortcut_plan = wubilex_rust::shortcuts::preview(
+                &store.project,
+                &app.resources.join("lex/xhyx.lex.lzma"),
+            )
+            .ok();
+        }
         if app.capture.is_some() && std::env::args_os().any(|s| s == "--presets") {
             app.add_scheme();
         }
@@ -324,6 +338,8 @@ impl App {
             .unwrap_or_default();
         let mut app = Self {
             notice: None,
+            shortcut_plan: None,
+            shortcut_filter: String::new(),
             library: schemes::Pane {
                 home: root.clone(),
                 ..Default::default()
@@ -877,6 +893,10 @@ impl App {
                         std::mem::swap(&mut next.hotkey, &mut self.hotkey);
                     }
                     *self = next;
+                }
+                Ok(Outcome::Shortcuts(plan)) => {
+                    self.shortcut_filter.clear();
+                    self.shortcut_plan = Some(plan);
                 }
                 Ok(Outcome::SyncPreview(plan)) => self.sync.reset(Some(plan)),
                 Ok(Outcome::Changed(message)) => {
@@ -3236,6 +3256,7 @@ impl App {
     }
     fn workspace_dialog_open(&self) -> bool {
         self.notice.is_some()
+            || self.shortcut_plan.is_some()
             || self.library.dialog.is_some()
             || self.library.detach.is_some()
             || self.pending.is_some()
@@ -3850,6 +3871,7 @@ impl eframe::App for App {
         self.extra_dialogs(ctx);
         self.split_dialog(ctx);
         self.scheme_dialogs(ctx);
+        self.shortcut_dialog(ctx);
         self.show_notice(ctx);
     }
 }

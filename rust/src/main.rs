@@ -290,6 +290,31 @@ fn run() -> Result<()> {
                 )?
             );
         }
+        Some("shortcode-copy") => {
+            use wubilex_rust::{
+                schemes::{self, Mode},
+                shortcuts,
+            };
+            anyhow::ensure!(
+                args.len() == 4,
+                "shortcode-copy <root> <name> <flypy.lex[.lzma]>"
+            );
+            let home = PathBuf::from(&args[1]);
+            let mut s = Store::open(&home)?;
+            let plan = shortcuts::preview(&s.project, std::path::Path::new(&args[3]))?;
+            plan.edit()?.apply_forward(&mut s.project)?;
+            s.saved_checksum()?;
+            let mut next = schemes::switch(&s, &home, Some(&args[2]), Mode::Copy)?;
+            let mut report = String::from("\u{feff}三码\t原首选\t新首选\t来源全码\r\n");
+            for row in &plan.rows {
+                report.push_str(&format!(
+                    "{}\t{}\t{}\t{}\r\n",
+                    row.code, row.current, row.preferred, row.full_code
+                ));
+            }
+            next.export("exports/三码首选对照.txt", report.as_bytes())?;
+            println!("changes={}", plan.rows.len());
+        }
         Some("scheme-import") => {
             use wubilex_rust::schemes::{self, Mode};
             anyhow::ensure!(args.len() == 4, "scheme-import <root> <name> <source>");
@@ -333,7 +358,7 @@ fn run() -> Result<()> {
             );
         }
         Some("--help") => println!(
-            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl] [--code <编码前缀>] [--sync]\nscheme-export <root>\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nscheme-import <root> <name> <source>\ndetach-tables <root> <work/path> ...\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
+            "WubiLex Rust 迁移预览\n[--root <工作根目录>] [--opengl] [--code <编码前缀>] [--sync]\nscheme-export <root>\npersonal-export <root>\npersonal-preview|personal-merge <root> <file.json> [--ours|--theirs]\nirime-preview|irime-import <root> <directory> [--ours|--theirs]\nirime-export <root> [--full]\nprobe <file.lex>\nphrase-probe <phrases.lex|phrases.txt>\ndeliver <root> wubi <folder> [--phrases <file>] [--skip]\nconvert <input> <root> <output-name> <format>\nflypy-export <source-directory> <root> [user.txt]\nshortcode-copy <root> <name> <flypy.lex[.lzma]>\nscheme-import <root> <name> <source>\ndetach-tables <root> <work/path> ...\nproject-check <root>\ndeliver <root> <format> <name> [--skip]\nrecover <root> <backups/id/project.json>\nscheme-preview <root> [--skip]\ninstall-preview <root> [--skip] [--exclude-phrases]\ninstall-rehearse <root> <plan-path>\ninstall-system <root> <plan-path> --confirm\nrestore-system <root> <plan-path> --confirm"
         ),
         Some("contract-json") => {
             let mut p: Project = serde_json::from_slice(&fs::read(

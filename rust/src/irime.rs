@@ -143,7 +143,22 @@ pub fn folder(full: bool) -> &'static str {
     }
 }
 pub fn export(store: &mut Store, full: bool) -> Result<Report> {
-    let p = &store.project;
+    let (report, top, user) = render(&store.project, full)?;
+    let dir = folder(full);
+    store.export_batch(
+        vec![
+            (format!("{dir}/flypy_top.txt"), top),
+            (format!("{dir}/flypy_user.txt"), user),
+            (
+                format!("{dir}/report.json"),
+                serde_json::to_vec_pretty(&report)?,
+            ),
+        ],
+        "生成 iRime 词表",
+    )?;
+    Ok(report)
+}
+pub(crate) fn render(p: &Project, full: bool) -> Result<(Report, Vec<u8>, Vec<u8>)> {
     let mut report = Report::default();
     let mut prefs = BTreeMap::new();
     for (key, rev) in &p.personal {
@@ -195,17 +210,5 @@ pub fn export(store: &mut Store, full: bool) -> Result<Report> {
         report.top + report.user > 0 || report.deleted > 0,
         "未找到可导出的手机词条"
     );
-    let dir = folder(full);
-    store.export_batch(
-        vec![
-            (format!("{dir}/flypy_top.txt"), top.into_bytes()),
-            (format!("{dir}/flypy_user.txt"), user.into_bytes()),
-            (
-                format!("{dir}/report.json"),
-                serde_json::to_vec_pretty(&report)?,
-            ),
-        ],
-        "生成 iRime 词表",
-    )?;
-    Ok(report)
+    Ok((report, top.into_bytes(), user.into_bytes()))
 }

@@ -1,4 +1,5 @@
 mod candidates;
+mod cloud;
 #[cfg(windows)]
 mod hotkey;
 mod schemes;
@@ -293,6 +294,10 @@ impl App {
         }
         if std::env::args_os().any(|s| s == "--sync") {
             app.tab = 6;
+            if app.sync.cloud.bound && std::env::args_os().any(|s| s == "--sync-check") {
+                let req = wubilex_rust::github::Request::Compare(app.sync.cloud.repo.clone());
+                app.start_job(Job::Github(req), &cc.egui_ctx);
+            }
         }
         if app.capture.is_some()
             && std::env::args_os().any(|s| s == "--capture-shortcuts")
@@ -345,11 +350,11 @@ impl App {
                 ..Default::default()
             },
             root,
+            sync: sync::Pane::new(store.as_ref()),
             store,
             error,
             message: String::new(),
             tab: 0,
-            sync: Default::default(),
             candidates: Default::default(),
             split: None,
             exact: false,
@@ -862,6 +867,19 @@ impl App {
         }
         self.start_job(Job::Save, ctx);
     }
+    fn reset_loaded(&mut self) {
+        self.dirty = false;
+        self.history.reset(false);
+        self.selected_table = None;
+        self.selected = None;
+        self.original = None;
+        self.draft = None;
+        self.marked.clear();
+        self.install_plan = None;
+        self.preview = None;
+        self.split = None;
+        self.editor_open = false;
+    }
     fn poll_job(&mut self, ctx: &egui::Context) {
         let finished = self
             .worker
@@ -871,7 +889,30 @@ impl App {
             let system_operation = self.worker.take().and_then(|w| w.system_operation);
             self.store = done.store;
             self.sync.reset(None);
+            self.sync.cloud.invalidate();
             match done.result {
+                Ok(Outcome::Github(result)) => {
+                    use wubilex_rust::github::Response;
+                    match result {
+                        Response::Reviewed(v) => {
+                            self.sync.cloud.repo = v.binding.repo.clone();
+                            self.sync.cloud.bound = true;
+                            self.sync.cloud.review = Some(v);
+                            self.message = "已核对 GitHub 私有仓库".into();
+                        }
+                        Response::Unbound => {
+                            self.sync.cloud = Default::default();
+                            self.message = "已解除绑定，未删除本机或云端数据".into();
+                        }
+                        Response::Pulled(plan) => {
+                            self.reset_loaded();
+                            self.sync.reset(plan.map(std::sync::Arc::new));
+                            self.sync.from_backup = self.sync.preview.is_some();
+                            self.message =
+                                "已拉取并保存方案。旧方案保留在本机，微软五笔未改变。".into();
+                        }
+                    }
+                }
                 Ok(Outcome::Switched(name)) => {
                     let closing = self.close_after_job;
                     let root = self.store.as_ref().unwrap().root.clone();
@@ -932,17 +973,7 @@ impl App {
                     }
                 }
                 Ok(Outcome::Reloaded) => {
-                    self.dirty = false;
-                    self.history.reset(false);
-                    self.selected_table = None;
-                    self.selected = None;
-                    self.original = None;
-                    self.draft = None;
-                    self.marked.clear();
-                    self.install_plan = None;
-                    self.preview = None;
-                    self.split = None;
-                    self.editor_open = false;
+                    self.reset_loaded();
                     self.message = "已重新加载方案".into();
                 }
                 Ok(Outcome::Split(data, selected)) => {
@@ -2264,7 +2295,7 @@ impl App {
                     let task = match self.tab {
                         4 => "拖动同码词条调整先后，或将常用词固顶",
                         1 => "输入字词，查找或计算编码",
-                        6 => "合并电脑上的个人改动，或导出 iRime 词表",
+                        6 => "同步 GitHub 私有方案、合并个人改动或导出 iRime 词表",
                         _ => "宏保留在方案中，安装时跳过",
                     };
                     ui.add(
@@ -3751,7 +3782,9 @@ impl eframe::App for App {
         self.poll_job(ctx);
         #[cfg(windows)]
         self.hotkey.poll();
-        self.frames += 1;
+        if self.capture.is_none() || self.worker.is_none() {
+            self.frames += 1;
+        }
         if let Some(path) = &self.capture {
             if self.frames == 8 {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
@@ -4819,6 +4852,8 @@ mod tests {
         let ctx = egui::Context::default();
         let size = egui::vec2(1080., 680.);
         let main = run_ui(&mut a, size);
+        assert!(main.iter().any(|t| t.contains("GitHub 私有同步")));
+        assert!(main.iter().any(|t| t.contains("绑定并比较")));
         assert!(main.iter().any(|t| t.contains("生成手机词表")));
         let finish = |a: &mut App| {
             let deadline = Instant::now() + Duration::from_secs(5);

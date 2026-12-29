@@ -571,7 +571,36 @@ impl Store {
         }
         result
     }
+    pub(crate) fn replace_scheme(
+        &mut self,
+        mut next: Project,
+        binding: (&str, Vec<u8>, String),
+    ) -> Result<()> {
+        next.root = self.root.to_string_lossy().into_owned();
+        next.assign_ids();
+        // Keep previous work files for historical snapshots; never use remote paths.
+        for table in &mut next.tables {
+            let suffix = match table.format.as_str() {
+                "lex" => "lex",
+                "flypy" => "txt",
+                _ => anyhow::bail!("不支持的分表格式"),
+            };
+            table.relative_path = format!("work/{}.{}", Uuid::new_v4(), suffix);
+        }
+        let old = std::mem::replace(&mut self.project, next);
+        if let Err(err) = self.write_snapshot_with(Some(binding)) {
+            self.project = old;
+            return Err(err);
+        }
+        Ok(())
+    }
     fn write_snapshot(&mut self) -> Result<Vec<String>> {
+        self.write_snapshot_with(None)
+    }
+    fn write_snapshot_with(
+        &mut self,
+        binding: Option<(&str, Vec<u8>, String)>,
+    ) -> Result<Vec<String>> {
         // Validate every output before creating the first backup or replacing any file.
         let mut prepared = Vec::new();
         let mut unique_paths = std::collections::HashSet::new();
@@ -609,8 +638,14 @@ impl Store {
         {
             return Ok(vec![]);
         }
-        let tx =
-            crate::transaction::Transaction::prepare(self, &prepared, &self.hashes, "保存项目")?;
+        // A pull must update both the scheme and its remote version, or neither.
+        let mut expected = self.hashes.clone();
+        if let Some((name, bytes, prior)) = binding {
+            ensure!(name.starts_with("exports/sync/"), "绑定路径无效");
+            expected.insert(name.into(), prior);
+            prepared.push((name.into(), bytes));
+        }
+        let tx = crate::transaction::Transaction::prepare(self, &prepared, &expected, "保存项目")?;
         let backups = match tx.commit(self) {
             Ok(backups) => backups,
             Err(error) => {

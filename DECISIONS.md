@@ -3,6 +3,12 @@
 ## Active Decisions
 - Status: active
 - Date: 2026-12-29
+- Decision: GitHub 私有同步集成在 Rust「备份与同步」，通过 Git 和 GitHub CLI 访问一个私有仓库的 main 分支，所有上传均需确认。
+- Reason: 同一工作副本需要复用现有导出、个人合并与恢复流程，避免两台设备互相覆盖。
+- Consequences / follow-up: 每次操作使用临时裸仓库，不检出远端文件。绑定、安装记录和凭据不随词库提交。拉取时用本机新路径写入分表，项目和版本记录共享恢复事务。没有共同版本时先合并再上传。
+
+- Status: active
+- Date: 2026-12-29
 - Decision: 公开 GitHub 预览版使用 --public 构建，去掉构建机路径和独立许可未注明的第三方预设词库文件。发布预设清单与校验值，用户主动获取后保存在指定工作目录。
 - Reason: 用户需要可直接运行的软件，同时保留小鹤预设校正与本地离线导入能力。
 - Consequences / follow-up: 首次获取预设需要网络与系统 curl。上游内容变化时校验失败，更新固定校验值前先核对来源。公开预览版保留 Aardio 入口。

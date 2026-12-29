@@ -226,7 +226,14 @@ struct File {
 /// and personal choices, but never include machine-local paths or system files.
 pub fn export_scheme(store: &mut Store) -> Result<String> {
     store.saved_checksum()?;
-    let mut snapshot = store.project.clone();
+    let snapshot = portable(&store.project)?;
+    let bytes = serde_json::to_vec(&snapshot)?;
+    let path = format!("exports/sync/scheme-{}.json", &hash(&bytes)[..16]);
+    store.export(&path, &bytes)?;
+    Ok(path)
+}
+pub(crate) fn portable(project: &Project) -> Result<Project> {
+    let mut snapshot = project.clone();
     ensure!(!snapshot.tables.is_empty(), "当前方案没有分表");
     snapshot.root.clear();
     snapshot.source_root.clear();
@@ -245,27 +252,25 @@ pub fn export_scheme(store: &mut Store) -> Result<String> {
             entry.source_path.clear();
         }
     }
-    let bytes = serde_json::to_vec(&snapshot)?;
-    let path = format!("exports/sync/scheme-{}.json", &hash(&bytes)[..16]);
-    store.export(&path, &bytes)?;
-    Ok(path)
+    Ok(snapshot)
 }
 
 pub fn export(store: &mut Store) -> Result<String> {
-    let changes = store.project.personal.clone();
-    validate(&changes)?;
-    ensure!(!changes.is_empty(), "还没有个人改动");
-    let checksum = hash(&serde_json::to_vec(&changes)?);
+    ensure!(!store.project.personal.is_empty(), "还没有个人改动");
+    let (checksum, bytes) = encode(&store.project.personal)?;
     let path = format!("exports/sync/personal-{}.json", &checksum[..16]);
-    store.export(
-        &path,
-        &serde_json::to_vec_pretty(&File {
-            version: 1,
-            changes,
-            checksum,
-        })?,
-    )?;
+    store.export(&path, &bytes)?;
     Ok(path)
+}
+pub(crate) fn encode(changes: &Profile) -> Result<(String, Vec<u8>)> {
+    validate(changes)?;
+    let checksum = hash(&serde_json::to_vec(changes)?);
+    let bytes = serde_json::to_vec_pretty(&File {
+        version: 1,
+        changes: changes.clone(),
+        checksum: checksum.clone(),
+    })?;
+    Ok((checksum, bytes))
 }
 pub fn decode(bytes: &[u8]) -> Result<Profile> {
     let file: File = serde_json::from_slice(bytes).context("请选择个人改动 JSON")?;

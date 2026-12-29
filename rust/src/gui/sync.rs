@@ -4,6 +4,8 @@ use wubilex_rust::personal::{Plan, Profile, Value};
 
 #[derive(Default)]
 pub(super) struct Pane {
+    pub from_backup: bool,
+    pub cloud: super::cloud::Cloud,
     pub preview: Option<Arc<Plan>>,
     pub choices: BTreeMap<String, bool>,
     filter: String,
@@ -11,7 +13,18 @@ pub(super) struct Pane {
     conflicts_only: bool,
 }
 impl Pane {
+    pub fn new(store: Option<&Store>) -> Self {
+        let mut pane = Self::default();
+        if let Some(s) = store
+            && let Ok(b) = wubilex_rust::github::binding(s)
+        {
+            pane.cloud.bound = b.id != 0;
+            pane.cloud.repo = b.repo;
+        }
+        pane
+    }
     pub fn reset(&mut self, plan: Option<Arc<Plan>>) {
+        self.from_backup = false;
         self.preview = plan;
         self.choices.clear();
         self.filter.clear();
@@ -72,7 +85,12 @@ impl Pane {
                 .column(Column::exact(163.));
         }
         grid.header(26., |mut row| {
-            for label in ["编码", "词条", "本机", "导入文件", "采用"]
+            let (base, source) = if self.from_backup {
+                ("云端", "原本机")
+            } else {
+                ("本机", "导入文件")
+            };
+            for label in ["编码", "词条", base, source, "采用"]
                 .iter()
                 .take(if plan.is_some() { 5 } else { 3 })
             {
@@ -108,7 +126,12 @@ impl Pane {
                     row.col(|ui| {
                         if plan.conflicts.contains(key) {
                             ui.horizontal(|ui| {
-                                for (remote, name) in [(false, "本机"), (true, "导入")] {
+                                let names = if self.from_backup {
+                                    ["云端", "原本机"]
+                                } else {
+                                    ["本机", "导入"]
+                                };
+                                for (remote, name) in [(false, names[0]), (true, names[1])] {
                                     if ui
                                         .selectable_label(
                                             self.choices.get(key) == Some(&remote),
@@ -121,9 +144,23 @@ impl Pane {
                                 }
                             });
                         } else if plan.accepted.contains(key) {
-                            ui.colored_label(ACCENT, "导入");
+                            ui.colored_label(
+                                ACCENT,
+                                if self.from_backup {
+                                    "用原本机"
+                                } else {
+                                    "导入"
+                                },
+                            );
                         } else {
-                            weak_note(ui, "保留本机");
+                            weak_note(
+                                ui,
+                                if self.from_backup {
+                                    "保留云端"
+                                } else {
+                                    "保留本机"
+                                },
+                            );
                         }
                     });
                 }
@@ -139,6 +176,7 @@ impl App {
             let Some(store) = &self.store else { return };
             let profile = &store.project.personal;
             if self.dirty || self.pending_edit() {
+                self.sync.cloud.invalidate();
                 self.sync.preview = None;
                 self.sync.conflicts_only = false;
                 ui.horizontal_wrapped(|ui| {
@@ -153,6 +191,12 @@ impl App {
                 ui.separator();
                 ui.strong("已记录的个人改动（编辑将在保存时更新）");
             } else if let Some(plan) = self.sync.preview.clone() {
+                if self.sync.from_backup {
+                    weak_note(
+                        ui,
+                        "云端方案已保存到本机。下方为拉取前的本机改动，取消将保留刚拉取的版本。",
+                    );
+                }
                 let remaining = plan.conflicts.len() - self.sync.choices.len();
                 ui.horizontal_wrapped(|ui| {
                     ui.heading("合并预览");
@@ -182,8 +226,12 @@ impl App {
                     "同码同词一起更新，缺少的词加入「个人用户」。应用会清空撤销记录，保存前可重新加载放弃。",
                 );
             } else {
+                if let Some(request) = self.sync.cloud.show(ui) {
+                    job = Some(Job::Github(request));
+                }
+                ui.separator();
                 ui.horizontal_wrapped(|ui| {
-                    ui.heading("新电脑首次使用");
+                    ui.heading("文件换机");
                     if primary_button(ui, !store.project.tables.is_empty(), "导出整套方案")
                         .clicked()
                     {
@@ -196,7 +244,7 @@ impl App {
                 );
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
-                    ui.heading("电脑日常同步");
+                    ui.heading("个人改动文件");
                     if primary_button(ui, !profile.is_empty(), "导出个人改动").clicked() {
                         job = Some(Job::PersonalExport);
                     }
@@ -236,7 +284,7 @@ impl App {
                 ui.separator();
                 weak_note(
                     ui,
-                    "各设备之间需要手动传文件。电脑合并保存后，还需安装到本机微软五笔才能生效。",
+                    "同步不会更改系统输入法。需要生效时请单独预览并安装到微软五笔。",
                 );
                 ui.strong("本机个人改动");
             }

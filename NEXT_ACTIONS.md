@@ -1,6 +1,7 @@
 # Next Actions
 
 ## Now
+- [ ] 两台 Windows 电脑使用同一测试私有仓库验收授权、上传、拉取和冲突选择。开发分支保留显式确认，不使用正式词库做写入测试。
 - [ ] 在用户屏幕验收统一编辑器的分表展开、滚动、窄窗与显示缩放，以及 Direct3D 12 下长时间使用的闪白情况。本次便携预览包已生成，后续新增打包仍需用户明确要求。
 - [ ] 用户下次主动安装时核对结果框、zmb 和 ibd 的三码首选及 uijm、vidc、mwvz 的四码固顶，对照表内词序、完整编码名次与 Windows 实际候选，继续核对短语位置和日期变量。真实安装和候选验收另行授权，开发测试继续使用临时目标。
 - [ ] 验收「移出」确认与完整快照恢复，继续核对多次安装时的短语来源。用户选择纯码表，保留直通原文，暂停扩展启动功能。
@@ -8,7 +9,8 @@
 - [ ] 继续原版资源版本核对、旧格式、工具、统计和事务清理，范围见功能矩阵与下方历史。
 
 ## Handoff Notes
-- Start here: 在 master 查看 v0.3.1-preview.1 发布记录。公开包用 python -B -m tools.package_rust --public 生成，通过 python -B -m tools.verify_package --public --check-download 验证。只在用户指定的发布节点打包。保留 rust/target/debug/workspace、真实安装记录及旧版入口。
+- Start here: 在 codex/private-scheme-sync 查看 rust/src/github.rs 和 rust/src/gui/cloud.rs。使用 rust/README.md 的私有同步流程。不要把本机绑定、临时快照或数据仓库加入软件提交。
+- Prior release: 在 master 查看 v0.3.1-preview.1 发布记录。公开包用 python -B -m tools.package_rust --public 生成，通过 python -B -m tools.verify_package --public --check-download 验证。只在用户指定的发布节点打包。保留 rust/target/debug/workspace、真实安装记录及旧版入口。
 - Prior build: rust/target/debug/WubiLex-固顶修正版.exe。固定词合并、旧短语追溯见 ranking.rs 与 installation.rs。详见 rust/README.md「系统安装与还原」。
 - Prior build: 三码校正见 rust/src/shortcuts.rs、rust/src/gui/candidates.rs 与 rust/README.md。开发版为 rust/target/debug/WubiLex-简码校正版.exe，先前便携包没有校正按钮。原方案和安装记录需保留。
 - Prior release: 从 codex/xhyx-manager 的 rust/README.md「备份与同步」「系统安装与还原」开始。最新便携包位置见 rust/target/latest-package.txt。本机快捷方式在 dist 目录，保留原工作目录和安装备份。不要清理 target。
@@ -65,7 +67,7 @@
 - [ ] Import `I:\AI\Vibe Coding\flypy-table-manager\local-data\active`, generate a temp `.lex`, then parse it with `python tools\lex_probe.py <temp.lex> --prefix ymy --prefix hhh`.
 - [ ] Only after manual confirmation, test “安装到系统码表” through the existing WubiLex install flow.
 
-## Historical handoff (2026-11-23)
+## Historical notes (2026-11-23)
 - Start here: `I:\AI\Vibe Coding\wubi-lex-xhyx` on branch `codex/xhyx-manager`.
 - Start here (current Rust): `docs/migration/editor-audit.md`, `system-installation.md`; implementation in `rust/src/gui.rs`, `editor.rs`, `installation.rs`, `system_install.rs` / `system_install.ps1`. Current package path in `rust/target/latest-package.txt`.
 - 2026-11-23：从 `DECISIONS.md` 的 GitHub 调研条目接续可复用组件核查。避免重复实现简繁映射，微软拼音短语工具只作协议对照，五笔短语兼容性仍需验证。

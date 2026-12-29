@@ -13,6 +13,7 @@ use wubilex_rust::{
 };
 use wubilex_rust::{irime, personal};
 pub enum Job {
+    Github(wubilex_rust::github::Request),
     Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
     Detach(String),
     SchemePreview(Option<PathBuf>),
@@ -44,6 +45,7 @@ pub enum Job {
     BackupPreview(String),
 }
 pub enum Outcome {
+    Github(wubilex_rust::github::Response),
     Switched(Option<String>),
     Preset(String, PathBuf),
     Shortcuts(wubilex_rust::shortcuts::Plan),
@@ -111,6 +113,10 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                     .as_mut()
                     .ok_or_else(|| anyhow::anyhow!("项目无法打开；请选择完整快照恢复"))?;
                 match job {
+                    Job::Github(req) => {
+                        *status.lock().unwrap()="正在核对 GitHub 私有仓库和方案版本…".into();
+                        Ok(Outcome::Github(wubilex_rust::github::run(s,req,&stop)?))
+                    }
                     Job::Scheme(home, name, mode) => {
                         *status.lock().unwrap() = "打开独立方案".into();
                         let next = wubilex_rust::schemes::switch(s, &home, name.as_deref(), mode)?;

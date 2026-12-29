@@ -4,6 +4,7 @@ pub mod direct;
 pub mod editor;
 pub mod flypy;
 pub mod formats;
+pub mod github;
 pub mod history;
 pub mod installation;
 pub mod irime;

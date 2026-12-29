@@ -16,7 +16,8 @@ pub enum Job {
     Scheme(PathBuf, Option<String>, wubilex_rust::schemes::Mode),
     Detach(String),
     SchemePreview(Option<PathBuf>),
-    Shortcuts(PathBuf),
+    Shortcuts(PathBuf, PathBuf),
+    Preset(PathBuf, PathBuf, String, String),
     SchemeExport,
     PersonalExport,
     MobileExport(bool),
@@ -44,6 +45,7 @@ pub enum Job {
 }
 pub enum Outcome {
     Switched(Option<String>),
+    Preset(String, PathBuf),
     Shortcuts(wubilex_rust::shortcuts::Plan),
     SyncPreview(Arc<personal::Plan>),
     Changed(String),
@@ -120,7 +122,16 @@ pub fn start(store: Option<Store>, root: PathBuf, job: Job, ctx: eframe::egui::C
                         s.detach_tables(&[path])?;
                         Ok(Outcome::Reloaded)
                     }
-                    Job::Shortcuts(path) => {
+                    Job::Preset(home,resources,relative,name) => {
+                        *status.lock().unwrap() = format!("获取并校验预设 {name}");
+                        let path=wubilex_rust::presets::get(&home,&resources,&relative)?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消导入");
+                        Ok(Outcome::Preset(name,path))
+                    }
+                    Job::Shortcuts(home,resources) => {
+                        *status.lock().unwrap()="获取并校验小鹤音形小词库".into();
+                        let path=wubilex_rust::presets::get(&home,&resources,wubilex_rust::presets::FLYPY)?;
+                        ensure!(!stop.load(Ordering::Relaxed), "已取消校正");
                         *status.lock().unwrap() = "正在核对小鹤三码首选".into();
                         Ok(Outcome::Shortcuts(wubilex_rust::shortcuts::preview(&s.project, &path)?))
                     }

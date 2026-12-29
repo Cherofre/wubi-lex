@@ -1,0 +1,32 @@
+{
+  "folder": "WubiLex-Rust-0.3.1-preview.1-windows-x64",
+  "archive": "WubiLex-Rust-0.3.1-preview.1-windows-x64.zip",
+  "archive_sha256": "91dcde03eb1203431b63c6158d9472f84ef3750567bb6369a8a441e09a3c2d58",
+  "bytes": 29976850,
+  "files": 415,
+  "lexicons": 36,
+  "records": 4645654,
+  "bundled_presets": false,
+  "preset_fetch_import_and_shortcuts": true,
+  "hashes_verified": true,
+  "archive_matches_folder": true,
+  "allowlist_only": true,
+  "workspace_empty": true,
+  "synthetic_cli_roundtrip": true,
+  "existing_project_protected": true,
+  "scheme_transfer": true,
+  "personal_merge_preview": true,
+  "irime_exports": true,
+  "scoped_priority_and_unrelated_candidates": true,
+  "batch_flypy_export": true,
+  "corrupt_snapshot_recovery": true,
+  "sandbox_installation_rollback": true,
+  "real_system_unchanged": true,
+  "native_render_capture": true,
+  "screenshot_size": [
+    1400,
+    850
+  ],
+  "system_installation_explicit_confirmation_guard": true,
+  "real_interaction_acceptance": false
+}

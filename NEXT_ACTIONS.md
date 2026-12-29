@@ -8,7 +8,8 @@
 - [ ] 继续原版资源版本核对、旧格式、工具、统计和事务清理，范围见功能矩阵与下方历史。
 
 ## Handoff Notes
-- Start here: 优先使用 rust/target/debug/WubiLex-固顶修正版.exe。固定词合并、旧短语追溯见 ranking.rs 与 installation.rs。详见 rust/README.md「系统安装与还原」。
+- Start here: 在 master 查看 v0.3.1-preview.1 发布记录。公开包用 python -B -m tools.package_rust --public 生成，通过 python -B -m tools.verify_package --public --check-download 验证。只在用户指定的发布节点打包。保留 rust/target/debug/workspace、真实安装记录及旧版入口。
+- Prior build: rust/target/debug/WubiLex-固顶修正版.exe。固定词合并、旧短语追溯见 ranking.rs 与 installation.rs。详见 rust/README.md「系统安装与还原」。
 - Prior build: 三码校正见 rust/src/shortcuts.rs、rust/src/gui/candidates.rs 与 rust/README.md。开发版为 rust/target/debug/WubiLex-简码校正版.exe，先前便携包没有校正按钮。原方案和安装记录需保留。
 - Prior release: 从 codex/xhyx-manager 的 rust/README.md「备份与同步」「系统安装与还原」开始。最新便携包位置见 rust/target/latest-package.txt。本机快捷方式在 dist 目录，保留原工作目录和安装备份。不要清理 target。
 - Do not redo: 已完成多方案隔离、整套联合安装适配、四目标演练、个人文件合并、iRime 双表迁移及直通快捷键。Aardio 默认入口不变。

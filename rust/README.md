@@ -1,4 +1,4 @@
-# WubiLex Rust 迁移预览 0.3.0
+# WubiLex Rust 迁移预览 0.3.1-preview.1
 
 这是与 Aardio 旧版并存的迁移预览，尚未完成全部 WubiLex 能力与日用交互验收。默认旧版启动入口未变。
 
@@ -9,6 +9,10 @@
 `WubiLex-Rust.exe --root "D:\我的词库工作目录"` 可指定独立根目录。移动整个工作目录后从新路径启动即可。原件字节保存在 `baselines/`；`work/` 是独立可编辑副本；`exports/` 为输出；`backups/` 为唯一备份；`project.json` 保存项目状态。文件实际路径必须在根目录内，链接/越界路径被拒绝。选择导入文件时只读输入源。
 
 **换电脑**时请单独传递「备份与同步 → 导出整套方案」生成的 JSON。便携包没有个人数据。**换版本**时先保存并退出旧版，保留原工作目录和安装备份。可以用上面的 `--root` 参数打开原工作目录。请避免同时用两个程序编辑同一套方案。
+
+## 预设与离线使用
+
+公开包提供 36 个预设的目录和校验值。首次使用时，在「添加方案」里点「下载…」，程序通过 Windows 自带的 curl 从 wubi.aardio.com 获取所选词库。核对 SHA-256 后，预设缓存在工作根目录的 `presets/lex/` 中。下载成功会进入命名窗口，确认后才会导入。离线时可以使用已经缓存的词库，或选择「从文件导入…」。
 
 ## 我的方案
 
@@ -30,7 +34,7 @@
 
 小鹤文本有时只有一组四码词，没有对应的三码词。管理器会按分表优先级和行序，用组内第一条生成一个微软五笔三码简码。按编码字母排序的原表可能让「自命不凡」排在「怎么办」前面。
 
-1. 打开「候选排序 → 校正三码首选…」，查看内置小鹤音形小词库与当前自动简码的差异。可以按编码或词条筛选。只调整搜索结果时点「只勾选匹配项」，单独搜索会保留其他勾选。
+1. 打开「候选排序 → 校正三码首选…」，查看小鹤音形小词库与当前自动简码的差异。首次使用时按钮显示「下载小鹤预设并校正三码…」，下载后先预览。可以按编码或词条筛选。只调整搜索结果时点「只勾选匹配项」，单独搜索会保留其他勾选。
 2. 点击「应用勾选的 … 组」，把建议词移到「首选字词」对应的四码组第一行。原有全码仍可使用，整批可以 Ctrl+Z 撤销。若要自定首选，在「码表编辑」按前缀搜索并点击相应词的「表内词序」调整。
 3. 保存后重新预览并安装到微软五笔。表内词序需用「导出整套方案」传到另一台电脑。
 
@@ -180,7 +184,8 @@ python -B -m unittest discover -s tests
 python -B -m tools.migration_inventory
 python -B -m tools.fetch_original_resources
 python -B -m tools.verify_rust --corpus rust\resource-cache
-python -B -m tools.package_rust
+python -B -m tools.package_rust --public
+python -B -m tools.verify_package --public --check-download --out rust/target/portable-validation.json
 ```
 
 依赖使用 Cargo.lock 锁定。如网络需要代理，对当前终端设置 `CARGO_HTTP_PROXY`，不要把个人代理或凭据写入仓库。打包脚本创建新的 dist 目录，不删除现有目录，只复制允许清单资源、exe、说明与许可证，绝不复制个人工作目录或 AppData 配置。
@@ -199,6 +204,6 @@ rust\target\debug\WubiLex-Rust.exe --root "临时工作目录" --resources rust\
 
 ## 资源许可
 
-保留原仓库 MIT LICENSE 与下载来源。服务器未给每个词库单独声明许可证，来源及待核对信息在资源 manifest 中；自用预览不应被误标为已经完成公开分发许可审核。第三方 Rust 依赖许可文件位于 `licenses/`。个人词库、配置、密钥不在发布清单中。
+保留原仓库 MIT LICENSE 与下载来源。公开包不随附 36 个第三方预设词库文件。上游来源与校验信息见 resources/manifest.json。第三方 Rust 依赖许可文件位于 `licenses/`。个人词库、配置、密钥不在发布清单中。
 
 工作目录采用操作系统文件锁，保存/恢复期间第二个实例会提示目录忙；锁随进程退出释放，`.workspace-write.lock` 文件可以保留。锁内完成启动恢复及项目读取，避免读取另一个实例提交中的中间状态。

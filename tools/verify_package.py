@@ -18,7 +18,7 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def verify(folder: Path, screenshot: Path) -> dict:
+def verify(folder: Path, screenshot: Path, public: bool = False, check_download: bool = False) -> dict:
     folder = folder.resolve()
     recorded = json.loads((folder / 'SHA256.json').read_text(encoding='utf-8'))
     files = {p.relative_to(folder).as_posix(): p for p in folder.rglob('*') if p.is_file()}
@@ -32,12 +32,18 @@ def verify(folder: Path, screenshot: Path) -> dict:
     resources = json.loads((folder / 'resources/manifest.json').read_text(encoding='utf-8'))
     assert len(resources) == len(baseline['catalog']) == 36
     assert [(x['name'], x['source_url']) for x in resources] == [(x['name'], x['url']) for x in baseline['catalog']]
+    pins = json.loads((ROOT / 'rust/presets.json').read_text(encoding='utf-8'))
+    assert {r['relative_path']: r['sha256'] for r in resources} == pins
+    if public:
+        assert not (folder / 'resources/lex').exists()
+        assert all(not name.lower().endswith(('.lex', '.lex.lzma', '.duodb', '.lnk')) for name in files)
     total = 0
     with tempfile.TemporaryDirectory(prefix='wubilex-package-') as temporary:
         work = Path(temporary)
         for i, item in enumerate(resources):
-            compressed = (folder / 'resources' / item['relative_path']).read_bytes()
-            assert sha(compressed) == item['sha256'] and item['bundled'] is True
+            assets = ROOT / 'rust/resource-cache' if public else folder / 'resources'
+            compressed = (assets / item['relative_path']).read_bytes()
+            assert sha(compressed) == item['sha256'] and item['bundled'] == (not public)
             decoded = lzma.decompress(compressed)
             assert sha(decoded) == item['decoded_sha256']
             lex = work / f'{i}.lex'
@@ -60,6 +66,31 @@ def verify(folder: Path, screenshot: Path) -> dict:
             result = subprocess.run([str(exe), *args], capture_output=True, encoding='utf-8', timeout=60)
             assert result.returncode == 0, result.stderr
             return result.stdout
+        if check_download:
+            assert public
+            rel = 'lex/xhyx.lex.lzma'
+            home = work / 'preset-smoke'
+            run(['preset-fetch', str(home), rel])
+            preset = home / 'presets' / rel
+            assert sha(preset.read_bytes()) == pins[rel]
+            stamp = preset.stat().st_mtime_ns
+            run(['preset-fetch', str(home), rel])
+            assert preset.stat().st_mtime_ns == stamp
+            run(['scheme-import', str(home), '小鹤预设', str(preset)])
+            count = next(r['records'] for r in resources if r['relative_path'] == rel)
+            assert f'tables=1 entries={count}' in run(['project-check', str(home/'schemes/小鹤预设')])
+            demo = work / 'shortcodes'
+            demo.mkdir()
+            (demo/'first.txt').write_text('---config@码表分类=主码\n---config@码表别名=首选字词\n自命不凡\tzmbf\n怎么办\tzmbj\n差不多了\tibdl\n差不多\tibdo\n实践\tuijm\n', encoding='utf-8-sig')
+            (demo/'second.txt').write_text('---config@码表分类=主码\n---config@码表别名=全码词\n时间\tuijm#固\n', encoding='utf-8-sig')
+            app = work / 'audit'
+            run(['flypy-export', str(demo), str(app)])
+            assert 'changes=2' in run(['shortcode-copy', str(app), '校正', str(preset)])
+            adjusted = app / 'schemes/校正'
+            run(['deliver', str(adjusted), 'lex', 'verified.lex'])
+            rows = parse_lex(adjusted / 'exports/verified.lex')
+            for code, expected in [('zmb', '怎么办'), ('ibd', '差不多'), ('uijm', '时间')]:
+                assert next(e.word for e in rows if e.code == code) == expected
         run(['flypy-export', str(source), str(root)])
         assert 'tables=2 entries=6' in run(['project-check', str(root)])
         output = parse_lex(root / 'exports/xhyx.lex')
@@ -145,6 +176,7 @@ def verify(folder: Path, screenshot: Path) -> dict:
     assert not any((folder / 'workspace').iterdir()), 'Verification modified packaged workspace'
     return dict(folder=folder.name, archive=archive.name, archive_sha256=sha(archive.read_bytes()),
                 bytes=archive.stat().st_size, files=len(files), lexicons=len(resources), records=total,
+                bundled_presets=not public, preset_fetch_import_and_shortcuts=check_download,
                 hashes_verified=True, archive_matches_folder=True, allowlist_only=True, workspace_empty=True,
                 synthetic_cli_roundtrip=True, existing_project_protected=True, scheme_transfer=True, personal_merge_preview=True, irime_exports=True, scoped_priority_and_unrelated_candidates=True, batch_flypy_export=True, corrupt_snapshot_recovery=True, sandbox_installation_rollback=True, real_system_unchanged=True, native_render_capture=True, screenshot_size=[width, height],
                 system_installation_explicit_confirmation_guard=True, real_interaction_acceptance=False)
@@ -153,11 +185,13 @@ def verify(folder: Path, screenshot: Path) -> dict:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--folder', type=Path)
+    parser.add_argument('--public', action='store_true')
+    parser.add_argument('--check-download', action='store_true')
     parser.add_argument('--screenshot', type=Path, default=Path('rust/target/package-ui.png'))
     parser.add_argument('--out', type=Path, default=Path('docs/migration/package-validation.json'))
     args = parser.parse_args()
     folder = args.folder or Path((ROOT / 'rust/target/latest-package.txt').read_text(encoding='utf-8').strip())
-    result = verify(folder, args.screenshot)
+    result = verify(folder, args.screenshot, args.public, args.check_download)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(result, ensure_ascii=True))

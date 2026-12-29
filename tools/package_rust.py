@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import uuid
@@ -18,24 +19,47 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def package(skip_build: bool = False) -> Path:
+def release_env() -> dict[str, str]:
+    # Keep local checkout and Cargo registry paths out of panic locations.
+    flags = []
+    for prefix, replacement in [(Path.home(), 'builder'), (ROOT, 'wubi-lex')]:
+        for spelling in dict.fromkeys([str(prefix), prefix.as_posix()]):
+            flags.append(f'--remap-path-prefix={spelling}={replacement}')
+    return dict(os.environ, CARGO_ENCODED_RUSTFLAGS='\x1f'.join(flags),
+                CARGO_TARGET_DIR=str(ROOT / 'rust/target'))
+
+
+def package(skip_build: bool = False, public: bool = False) -> Path:
     if not skip_build:
-        subprocess.run(['cargo', 'build', '--locked', '--release', '--manifest-path', str(ROOT / 'rust/Cargo.toml')], cwd=ROOT, check=True)
+        subprocess.run(['cargo', 'build', '--locked', '--release', '--manifest-path', str(ROOT / 'rust/Cargo.toml')], cwd=ROOT, check=True, env=release_env())
     exe = ROOT / 'rust/target/release/WubiLex-Rust.exe'
     if not exe.is_file():
         raise ValueError('Release executable is missing; never substitute an empty placeholder')
+    if public:
+        binary = exe.read_bytes()
+        for path in (Path.home(), ROOT):
+            for spelling in (str(path), path.as_posix()):
+                if any(spelling.encode(enc) in binary for enc in ('utf-8','utf-16-le')):
+                    raise ValueError('Private build paths found in executable')
     baseline = json.loads((ROOT / 'docs/migration/resources.json').read_text(encoding='utf-8'))
     downloaded = json.loads((ROOT / 'rust/resource-cache/manifest.json').read_text(encoding='utf-8'))
     if len(downloaded) != len(baseline['catalog']) or any(item['availability'] != 'downloaded-public-upstream' for item in downloaded):
         raise ValueError('Original public lexicons are incomplete')
     public_sources = {item['url'] for item in baseline['catalog']}
+    pins = json.loads((ROOT / 'rust/presets.json').read_text(encoding='utf-8'))
+    if {item['relative_path']: item['sha256'] for item in downloaded} != pins:
+        raise ValueError('Cached dictionaries differ from the reviewed release catalog')
+    if any(item['fetched_url'] != 'https://wubi.aardio.com/download/' + item['relative_path'] for item in downloaded):
+        raise ValueError('Unexpected dictionary download URL')
     for item in downloaded:
         path = ROOT / 'rust/resource-cache' / item['relative_path']
         if not path.resolve().is_relative_to((ROOT / 'rust/resource-cache').resolve()) or item['source_url'] not in public_sources or digest(path) != item['sha256']:
             raise ValueError(f"Resource source/hash mismatch: {item['name']}")
     version = tomllib.loads((ROOT / 'rust/Cargo.toml').read_text(encoding='utf-8'))['package']['version']
-    name = f'WubiLex-Rust-{version}-preview-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
+    name = f'WubiLex-Rust-{version}-windows-x64' if public else f'WubiLex-Rust-{version}-local-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
     out = ROOT / 'dist' / name
+    if public and (out.exists() or Path(str(out) + '.zip').exists()):
+        out = ROOT / 'dist' / ('build-' + uuid.uuid4().hex[:8]) / name
     out.mkdir(parents=True, exist_ok=False)
     shutil.copy2(exe, out / exe.name)
     (out / 'workspace').mkdir()
@@ -44,9 +68,10 @@ def package(skip_build: bool = False) -> Path:
     for item in downloaded:
         path = Path(item['relative_path'])
         dest = out / 'resources' / path
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / 'rust/resource-cache' / path, dest)
-        published.append(dict(item, bundled=True, format='lzma-compressed imscwubi lex'))
+        if not public:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / 'rust/resource-cache' / path, dest)
+        published.append(dict(item, bundled=not public, format='lzma-compressed imscwubi lex'))
     (out / 'resources/manifest.json').write_text(json.dumps(published, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     for item in baseline['resources']:
         name = item['path']
@@ -104,12 +129,13 @@ def package(skip_build: bool = False) -> Path:
         for file in sorted(out.rglob('*')):
             z.write(file, (Path(out.name) / file.relative_to(out)).as_posix())
     (ROOT / 'rust/target/latest-package.txt').write_text(str(out), encoding='utf-8')
-    print(json.dumps(dict(folder=str(out), archive=str(archive), files=len(manifest), lexicons=len(published), workspace_empty=True), ensure_ascii=True))
+    print(json.dumps(dict(folder=str(out), archive=str(archive), files=len(manifest), presets=len(published), bundled=not public, workspace_empty=True), ensure_ascii=True))
     return out
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--skip-build', action='store_true')
+    parser.add_argument('--public', action='store_true', help='Ship the verified preset catalog only')
     args = parser.parse_args()
-    package(args.skip_build)
+    package(args.skip_build, args.public)

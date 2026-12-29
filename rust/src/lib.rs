@@ -12,6 +12,7 @@ pub mod model;
 pub mod operations;
 pub mod personal;
 pub mod phrase;
+pub mod presets;
 pub mod ranking;
 pub mod schemes;
 pub mod shortcuts;

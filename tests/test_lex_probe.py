@@ -6,7 +6,7 @@ from pathlib import Path
 from tools.lex_probe import parse_lex
 
 
-SAMPLE_LEX = Path(r"C:\Users\mumengfei\AppData\Local\aardio\std\wubi\lex\小鹤音形( 小词库 ).lex")
+SAMPLE_LEX = Path(__file__).resolve().parents[1] / 'rust/resource-cache/lex/xhyx.lex'
 
 
 @unittest.skipUnless(SAMPLE_LEX.exists(), "local WubiLex xhyx sample lex is not available")

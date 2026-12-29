@@ -224,7 +224,7 @@ impl App {
                                     |ui: &mut egui::Ui,
                                      name: &str,
                                      path: &PathBuf,
-                                     info: String| {
+                                     info: String, preset:Option<&str>| {
                                         if !name.to_lowercase().contains(&q) {
                                             return;
                                         }
@@ -248,10 +248,11 @@ impl App {
                                                         .iter()
                                                         .flatten()
                                                         .any(|n| n == name);
+                                                    let download = preset.is_some_and(|rel|!wubilex_rust::presets::available(&self.library.home,&self.resources,rel));
                                                     if ui
                                                         .add_enabled(
-                                                            path.is_file(),
-                                                            egui::Button::new(if used {
+                                                            path.is_file()||preset.is_some(),
+                                                            egui::Button::new(if download {"下载…"} else if used {
                                                                 "另存为…"
                                                             } else {
                                                                 "导入…"
@@ -265,7 +266,7 @@ impl App {
                                                             } else {
                                                                 name.to_owned()
                                                             },
-                                                            path.clone(),
+                                                            path.clone(),preset.map(str::to_owned),
                                                         ));
                                                     }
                                                 },
@@ -286,7 +287,7 @@ impl App {
                                         } else {
                                             "本地码表"
                                         }
-                                        .into(),
+                                        .into(),None,
                                     );
                                 }
                                 if self.library.sources.is_empty() {
@@ -294,6 +295,7 @@ impl App {
                                 }
                                 ui.separator();
                                 ui.strong(format!("WubiLex 预设  ·  {}", self.catalog.len()));
+                                weak_note(ui,"点击「下载」从 wubi.aardio.com 获取所选词库，校验后保存在本机。");
                                 for item in &self.catalog {
                                     if let (Some(name), Some(relative)) =
                                         (item["name"].as_str(), item["relative_path"].as_str())
@@ -310,7 +312,7 @@ impl App {
                                                 format!(
                                                     "{} 条",
                                                     item["records"].as_u64().unwrap_or(0)
-                                                ),
+                                                ),wubilex_rust::presets::known(relative).map(|_|relative),
                                             );
                                         }
                                     }
@@ -319,7 +321,10 @@ impl App {
                                     weak_note(ui, "尚未加载预设资源，可选择本机词库或文件。");
                                 }
                             });
-                        if let Some((name, path)) = picked {
+                        if let Some((name,_,Some(relative))) = picked {
+                            close=true;
+                            job=Some(Job::Preset(self.library.home.clone(),self.resources.clone(),relative,name));
+                        } else if let Some((name, path,None)) = picked {
                             self.library.name = name;
                             next = Some(Dialog::Name(schemes::Mode::Import(path)));
                         }

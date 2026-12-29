@@ -894,6 +894,12 @@ impl App {
                     }
                     *self = next;
                 }
+                Ok(Outcome::Preset(name, path)) => {
+                    self.library.name = name;
+                    self.library.dialog = Some(schemes::Dialog::Name(
+                        wubilex_rust::schemes::Mode::Import(path),
+                    ));
+                }
                 Ok(Outcome::Shortcuts(plan)) => {
                     self.shortcut_filter.clear();
                     self.shortcut_plan = Some(plan);

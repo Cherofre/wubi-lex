@@ -1,4 +1,11 @@
-# WubiLex ( 五笔助手 )
+# WubiLex Rust 便携预览版
+
+[下载 Windows x64 版](https://github.com/Cherofre/wubi-lex/releases/tag/v0.3.1-preview.1) · [使用说明](rust/README.md)
+
+Rust 版支持小鹤音形码表管理、三码首选校正、固顶调序、微软五笔安装预览和 iRime 词表导出。请完整解压 ZIP 后运行 `WubiLex-Rust.exe`。预设按需下载，个人词库请另行备份。
+
+## 原版 WubiLex（Aardio）
+
 > <a href="http://wubi.aardio.com/update/WubiLex.7z">点这里下载 WubiLex( 五笔助手 )，</a>  体积仅 786KB。   
 > 软件全部功能与界面使用纯 <a href="http://www.aardio.com/">aardio 编程语言(开发环境仅 6.5MB)</a> 实现。 
 

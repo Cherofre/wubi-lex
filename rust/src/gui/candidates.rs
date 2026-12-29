@@ -274,8 +274,9 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("微软五笔 · 合并候选");
                 if p.tables.iter().any(|t| t.format=="flypy" && t.alias.contains("首选字词")) {
-                    preview_shortcuts = ui.add_enabled(can_correct,egui::Button::new("校正三码首选…"))
-                        .on_hover_text("参考内置小鹤音形小词库，逐组预览自动简码的首选差异").clicked();
+                    let cached=wubilex_rust::presets::available(&self.library.home,&self.resources,wubilex_rust::presets::FLYPY);
+                    preview_shortcuts = ui.add_enabled(can_correct,egui::Button::new(if cached {"校正三码首选…"} else {"下载小鹤预设并校正三码…"}))
+                        .on_hover_text("首次使用可从 wubi.aardio.com 下载小鹤音形小词库，校验后逐组预览差异").clicked();
                 }
                 ui.label(format!("{} 条可导出", index.rows.len()));
                 weak_note(ui, &format!("排除 {} 条，含 {} 条宏", index.excluded, index.commands));
@@ -439,7 +440,7 @@ impl App {
         });
         if preview_shortcuts {
             self.start_job(
-                Job::Shortcuts(self.resources.join("lex/xhyx.lex.lzma")),
+                Job::Shortcuts(self.library.home.clone(), self.resources.clone()),
                 ctx,
             );
             return;
@@ -667,7 +668,7 @@ fn shortcut_review(
     ui.heading("校正三码首选");
     weak_note(
         ui,
-        "对照内置「小鹤音形（小词库）」，仅调整「首选字词」中的四码行序。已有三码、个人设置和非字母顺序的组会跳过。",
+        "对照「小鹤音形（小词库）」，仅调整「首选字词」中的四码行序。已有三码、个人设置和非字母顺序的组会跳过。",
     );
     ui.add_space(6.);
     if plan.rows.is_empty() {

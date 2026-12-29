@@ -108,6 +108,12 @@ def check_project(exe: Path, source: Path, work: Path, user: Path | None = None)
         group = expected_groups[parts[0]]
         weight = int(parts[2]) if len(parts) > 2 else (group[-1][1] + 1 if group else 1)
         group.append((parts[1], weight))
+    fixed = {(row.code, row.word) for table in reference.tables for row in table.entries
+             if row.fixed and not row.deleted}
+    for code, group in expected_groups.items():
+        if len(group) > 1 and any((code, word) in fixed for word, _ in group):
+            group.sort(key=lambda pair: (code, pair[0]) not in fixed)
+            expected_groups[code] = [(word, rank) for rank, (word, _) in enumerate(group)]
     if dict(actual_groups) != dict(expected_groups):
         raise AssertionError('lex_probe record/weight groups differ')
     run(exe, ['project-check', str(work)])
